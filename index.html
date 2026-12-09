@@ -4032,6 +4032,7 @@
         let correct = 0;
         let total = 0;
         Object.entries(prof?.questionStats || {}).forEach(([qId, st]) => {
+          if (qId.startsWith('_') || !st || typeof st !== 'object') return;
           const g = st?.genre || (qMap[qId] ? QuestionCodec.inferGenre(qMap[qId]) : '');
           if (g === genreId) {
             total += Number(st.total) || 0;
@@ -4283,6 +4284,49 @@
       resetDefaultQuestions() {
         this.questions = JSON.parse(JSON.stringify(DEFAULT_QUESTIONS));
         this.saveQuestions();
+      },
+
+      // 保護者管理画面からのキャラクターデータリセット（mode: 'xp_titles' | 'all'）
+      resetProfileData(memberId, mode = 'xp_titles') {
+        const idx = this.profiles.findIndex(p => p.id === memberId);
+        if (idx < 0) return null;
+        const cur = this.profiles[idx];
+        const resetVer = Date.now();
+        let nextProf;
+
+        if (mode === 'all') {
+          nextProf = {
+            id: cur.id,
+            name: cur.name,
+            sprite: cur.sprite,
+            role: cur.role,
+            xp: 0,
+            totalCorrect: 0,
+            totalAnswered: 0,
+            accuracyRate: 0,
+            questCount: 0,
+            titles: [],
+            equippedTitle: '',
+            treasures: [],
+            questionStats: { _resetVer: resetVer },
+            stageBestScores: {}
+          };
+        } else {
+          // 'xp_titles': 経験値(XP)・獲得称号・装備中称号のみリセット（バイオーム解放トークン __...・秘宝・問題成績は保持）
+          const keepProgressTokens = (cur.titles || []).filter(t => String(t).startsWith('__'));
+          const nextStats = Object.assign({}, cur.questionStats || {}, { _resetVer: resetVer });
+          nextProf = {
+            ...cur,
+            xp: 0,
+            titles: keepProgressTokens,
+            equippedTitle: '',
+            questionStats: nextStats
+          };
+        }
+
+        this.profiles[idx] = nextProf;
+        this.saveProfilesLocalOnly();
+        return nextProf;
       }
     };
 
@@ -4545,10 +4589,40 @@
             return lp;
           }
 
+          const cpRv = Number(cp?.questionStats?._resetVer) || 0;
+          const lpRv = Number(lp?.questionStats?._resetVer) || 0;
+          if (cpRv > lpRv) {
+            return {
+              id: def.id,
+              name: cp.name || lp.name || def.name,
+              sprite: cp.sprite || lp.sprite || def.sprite,
+              role: cp.role || lp.role || def.role,
+              xp: Number(cp.xp) || 0,
+              totalCorrect: Number(cp.totalCorrect) || 0,
+              totalAnswered: Number(cp.totalAnswered) || 0,
+              accuracyRate: Number(cp.accuracyRate) || 0,
+              titles: Array.isArray(cp.titles) ? cp.titles : [],
+              equippedTitle: cp.equippedTitle || '',
+              treasures: Array.isArray(cp.treasures) ? cp.treasures : [],
+              questionStats: cp.questionStats && typeof cp.questionStats === 'object' ? cp.questionStats : { _resetVer: cpRv },
+              stageBestScores: {},
+              questCount: Number(cp.questCount) || 0
+            };
+          }
+          if (lpRv > cpRv) {
+            needPush.push(lp);
+            return lp;
+          }
+
           const uniq = (a, b) => [...new Set([...(a || []), ...(b || [])])];
           const mergedStats = Object.assign({}, cp.questionStats || {});
           Object.entries(lp.questionStats || {}).forEach(([qId, st]) => {
-            const prev = mergedStats[qId] || { correct: 0, total: 0 };
+            if (qId.startsWith('_')) {
+              mergedStats[qId] = Math.max(Number(mergedStats[qId]) || 0, Number(st) || 0);
+              return;
+            }
+            if (!st || typeof st !== 'object') return;
+            const prev = (mergedStats[qId] && typeof mergedStats[qId] === 'object') ? mergedStats[qId] : { correct: 0, total: 0 };
             mergedStats[qId] = {
               correct: Math.max(Number(prev.correct) || 0, Number(st.correct) || 0),
               total: Math.max(Number(prev.total) || 0, Number(st.total) || 0),
@@ -4714,7 +4788,26 @@
           mimeType: 'image/jpeg',
           expectedAnswer,
           charCount
-        }, { timeoutMs: 14000 });
+        }, { timeoutMs: 26000 });
+      },
+
+      async resetProfile(profileObj, clearStats = false, adminPin = '') {
+        if (!this.isEnabled()) return { ok: true, localOnly: true };
+        this.setStatus('syncing');
+        try {
+          const res = await this.call('resetProfile', {
+            profile: profileObj,
+            memberId: profileObj.id,
+            clearStats: Boolean(clearStats)
+          }, { adminPin, timeoutMs: 22000 });
+          this.config.lastSyncAt = res.serverTime || this.config.lastSyncAt;
+          this.saveConfig();
+          this.setStatus('synced');
+          return res;
+        } catch (err) {
+          this.setStatus('error', err.message);
+          throw err;
+        }
       },
 
       async upsertQuestion(qObj, resolveReports = true, adminPin = '') {
@@ -4846,6 +4939,7 @@
       KEY_STORAGE: 'bma_gemini_api_key_v1',
       PEN_STORAGE: 'bma_writing_pen_size_v1',
       directApiKey: '',
+      lastGasError: '',
       penPreset: 'thin', // 'ultra' (2.0px) | 'thin' (2.8px・既定) | 'normal' (4.2px)
       PEN_WIDTHS: { ultra: 2.0, thin: 2.8, normal: 4.2 },
 
@@ -4964,16 +5058,16 @@
           '{"recognized":"読み取った文字列","isCorrect":true,"chars":[{"expected":"正","read":"読","ok":true}],"comment":"小学生向けの短い講評（35文字以内）"}'
         ].join('\n');
 
-        const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+        const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
         let lastErr = 'Gemini APIエラー';
 
         for (const model of models) {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 9500);
+          const timer = setTimeout(() => controller.abort(), 12000);
           try {
             const genCfg = {
               temperature: 0.1,
-              maxOutputTokens: 280,
+              maxOutputTokens: 600,
               responseMimeType: 'application/json'
             };
             if (model.includes('2.5')) genCfg.thinkingConfig = { thinkingBudget: 0 };
@@ -5211,7 +5305,8 @@
           }
         }
 
-        // ② GASプロキシ経由 Gemini API（家族全員共有・キー秘匿 ~1.0〜2.2秒）
+        // ② GASプロキシ経由 Gemini API（家族全員共有・キー秘匿）
+        this.lastGasError = '';
         if (CloudSync.isEnabled()) {
           try {
             const res = await CloudSync.gradeHandwriting(imgBase64, expectedAnswer, charCount);
@@ -5222,17 +5317,25 @@
               return res;
             }
           } catch (err) {
-            if (err && err.code === 'AI_NOT_CONFIGURED') {
+            let reason = err?.message || 'GAS通信エラー';
+            if (err?.code === 'UNKNOWN_ACTION') {
+              reason = 'デプロイ中のGASが旧バージョンです（gas_backend_v7.js を貼り付けて「新バージョン」で再デプロイしてください）';
+            } else if (err?.code === 'AI_NOT_CONFIGURED') {
               CloudSync.config.aiGradingEnabled = false;
               CloudSync.saveConfig();
+              reason = 'GASのスクリプトプロパティ「GEMINI_API_KEY」が未検出です（保存後に新バージョンで再デプロイしてください）';
+            } else if (err?.code === 'URLFETCH_PERMISSION_REQUIRED') {
+              reason = 'GASの外部接続権限(UrlFetchApp)が未承認です。Apps Scriptで関数「testGeminiInGAS」を1回実行し承認してください';
             }
-            // GAS未更新やAI未設定の場合は無音でローカル強化判定へ安全フォールバック
+            this.lastGasError = reason;
+            UI.toast(`⚠️ GAS AI採点エラー（ローカル判定へ切替）：${reason}`, 'error');
           }
         }
 
         // ③ ローカル強化判定（オフライン・API未設定時）
         const localRes = this.gradeLocalImproved(strokes, expectedAnswer);
         localRes.elapsedMs = Math.round(performance.now() - t0);
+        localRes.gasError = this.lastGasError || '';
         return localRes;
       }
     };
@@ -5305,6 +5408,7 @@
       sessionXp: 0,
       sessionScore: 0,
       sessionGenreCounts: {},
+      usedSecretQuestionIds: new Set(),
       adventureOrder: [0, 3, 6, 9], // 連続クエストで巡るステージindex配列（各レベル1つずつ）
       adventureStep: 0,
       newlyUnlockedTitles: [],
@@ -5401,6 +5505,68 @@
         }
         // 後半ほど正答率が下がるように並べる
         return picked.sort((a, b) => (b.difficultyRate || 50) - (a.difficultyRate || 50));
+      },
+
+      // 🔥 隠しモード専用：「自身の正答率が低い問題」と「レベル4問題」だけを選出！
+      pickSecretChallengeQuestions(count = 5) {
+        const prof = Store.getCurrentProfile();
+        const stats = prof?.questionStats || {};
+        const sel = Store.selectedGenre || 'modern';
+        const used = this.usedSecretQuestionIds || new Set();
+
+        const getMyStats = (q) => {
+          const st = stats[q.id];
+          if (!st || typeof st !== 'object' || !(Number(st.total) > 0)) return null;
+          const total = Number(st.total) || 0;
+          const correct = Math.min(total, Number(st.correct) || 0);
+          return { total, correct, rate: (correct / total) * 100 };
+        };
+
+        const matchesGenre = (q) => {
+          if (sel === 'all') return true;
+          if (sel === 'modern') return ['meiji', 'taisho', 'showa_prewar', 'postwar'].includes(QuestionCodec.inferGenre(q)) || q.era === 'modern';
+          return GENRE_MAP[sel] ? QuestionCodec.inferGenre(q) === sel : true;
+        };
+
+        // 1) 自身の正答率が低い問題（回答済みかつ正答率70%未満、または1回以上ミスあり）を正答率の低い順にソート
+        const weakAll = Store.questions
+          .map(q => ({ q, st: getMyStats(q) }))
+          .filter(x => x.st && (x.st.rate < 70 || x.st.correct < x.st.total))
+          .sort((a, b) => a.st.rate - b.st.rate || (b.st.total - b.st.correct) - (a.st.total - a.st.correct))
+          .map(x => ({ ...x.q, _secretTag: `🎯 苦手克服（正答率 ${Math.round(x.st.rate)}%）` }));
+
+        // 2) レベル4問題（stage === 4）
+        const lv4All = this.shuffle(
+          Store.questions
+            .filter(q => Number(q.stage) === 4)
+            .map(q => {
+              const st = getMyStats(q);
+              const tag = st ? `💀 Lv.4超難問（正答率 ${Math.round(st.rate)}%）` : '💀 Lv.4超難問';
+              return { ...q, _secretTag: tag };
+            })
+        );
+
+        // 優先順：未出題のジャンル一致(苦手→Lv.4) → 未出題の全ジャンル(苦手→Lv.4) → 出題済み含む(苦手→Lv.4)
+        const buckets = [
+          ...weakAll.filter(q => !used.has(q.id) && matchesGenre(q)),
+          ...lv4All.filter(q => !used.has(q.id) && matchesGenre(q)),
+          ...weakAll.filter(q => !used.has(q.id)),
+          ...lv4All.filter(q => !used.has(q.id)),
+          ...weakAll,
+          ...lv4All
+        ];
+
+        const picked = [];
+        const pickedIds = new Set();
+        for (const q of buckets) {
+          if (picked.length >= count) break;
+          if (!pickedIds.has(q.id)) {
+            picked.push(q);
+            pickedIds.add(q.id);
+            used.add(q.id);
+          }
+        }
+        return picked;
       },
 
       // 満点20点の猶予時間（書き取りクイズは書く時間を考慮して15秒、その他は6秒）
@@ -5810,16 +5976,16 @@
         }
       },
 
-      // 連続クエスト：各レベルの最新解放バイオーム（または基本の平原→洞窟→溶岩→エンド）で全4レベル連続挑戦
-      startAdventure(useLatestUnlocked = false) {
+      // 通常4レベル連続クエスト：各レベルで「解放済みのステージ」からランダム選出！
+      startAdventure() {
         SoundManager.playSE('click');
         const prof = Store.getCurrentProfile();
         const order = [1, 2, 3, 4].map(lv => {
           const candidates = STAGES
             .map((s, idx) => ({ s, idx }))
             .filter(x => x.s.level === lv && Store.isStageUnlocked(prof, x.s, App.testUnlockAll));
-          if (useLatestUnlocked && candidates.length > 0) return candidates[candidates.length - 1].idx;
-          return candidates[0].idx;
+          if (candidates.length === 0) return STAGES.findIndex(s => s.level === lv);
+          return candidates[Math.floor(Math.random() * candidates.length)].idx;
         });
         this.mode = 'adventure';
         this.adventureOrder = order;
@@ -5828,6 +5994,34 @@
         this.sessionXp = 0;
         this.sessionScore = 0;
         this.sessionGenreCounts = {};
+        this.usedSecretQuestionIds = new Set();
+        this.newlyUnlockedTitles = [];
+        this.startStage(order[0]);
+      },
+
+      // 🔥 隠しモード：上位バイオーム極限連戦（自身の低正答率問題＆レベル4問題のみ出題！）
+      startSecretChallenge() {
+        if (!App.testUnlockAll) {
+          SoundManager.playSE('wrong');
+          UI.toast('🔒 隠しモード「極限・苦手＆Lv.4連戦」はまだロックされています！（今後のアップデートで解放予定）', 'info');
+          return;
+        }
+        SoundManager.playSE('click');
+        const prof = Store.getCurrentProfile();
+        const order = [1, 2, 3, 4].map(lv => {
+          const upper = STAGES
+            .map((s, idx) => ({ s, idx }))
+            .filter(x => x.s.level === lv && Store.isStageUnlocked(prof, x.s, App.testUnlockAll));
+          return upper.length > 0 ? upper[upper.length - 1].idx : STAGES.findIndex(s => s.level === lv);
+        });
+        this.mode = 'secretChallenge';
+        this.adventureOrder = order;
+        this.adventureStep = 0;
+        this.combo = 0;
+        this.sessionXp = 0;
+        this.sessionScore = 0;
+        this.sessionGenreCounts = {};
+        this.usedSecretQuestionIds = new Set();
         this.newlyUnlockedTitles = [];
         this.startStage(order[0]);
       },
@@ -5879,7 +6073,9 @@
       startStage(stageIdx) {
         this.stageIndex = stageIdx;
         const stage = STAGES[stageIdx] || STAGES[0];
-        this.stageQuestions = this.pickStageQuestions(stage.level, 5);
+        this.stageQuestions = this.mode === 'secretChallenge'
+          ? this.pickSecretChallengeQuestions(5)
+          : this.pickStageQuestions(stage.level, 5);
         this.questionIndex = 0;
         this.stageCorrect = 0;
         this.stageScore = 0;
@@ -5912,7 +6108,12 @@
               ${stage.bgmLabel}
             </div>
             <h2 class="font-pixel text-2xl sm:text-3xl text-amber-300 drop-shadow">${stage.name}</h2>
-            <p class="text-sm sm:text-base text-indigo-200 font-bold">${stage.subtitle}（全${this.stageQuestions.length}問）</p>
+            <p class="text-sm sm:text-base text-indigo-200 font-bold">
+              ${this.mode === 'secretChallenge'
+                ? `🔥 【隠し・極限モード】自身の低正答率問題＆Lv.4超難問のみ出題！（全${this.stageQuestions.length}問）`
+                : `🎲 解放済みバイオームからランダム選出！｜${stage.subtitle}（全${this.stageQuestions.length}問）`
+              }
+            </p>
 
             <div class="magic-card p-5 w-full flex flex-col sm:flex-row items-center gap-4 text-left border-amber-400/60">
               <div class="w-24 h-24 rounded-2xl overflow-hidden border-3 border-amber-300 shrink-0 animate-float">
@@ -6090,6 +6291,7 @@
                   <span class="px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-600 text-xs text-slate-200">
                     正答率 ${q.difficultyRate || 50}%
                   </span>
+                  ${q._secretTag ? `<span class="px-2 py-0.5 rounded-lg bg-fuchsia-900/90 border border-fuchsia-300 text-[11px] font-bold text-fuchsia-100">${q._secretTag}</span>` : ''}
                 </div>
                 <div class="flex items-center gap-2">
                   ${this.combo >= 2 ? `<span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-pixel text-xs animate-pulse">🔥 ${this.combo} COMBO</span>` : ''}
@@ -7232,7 +7434,12 @@
                 </div>
               ` : `
                 <div class="bg-slate-950/75 border border-amber-400/40 rounded-xl px-3 py-2 flex items-center justify-between flex-wrap gap-2 text-xs">
-                  <span class="text-amber-200">※ローカル簡易判定（一致度 ${res.avgScore ?? 0}%）です。Gemini APIを設定すると手書き文字を正確に読み取れます。</span>
+                  <span class="text-amber-200">
+                    ${res.gasError
+                      ? `⚠️ <strong>GAS AI採点が動作しなかった理由：</strong>${esc(res.gasError)}<br>（現在はローカル簡易判定・一致度 ${res.avgScore ?? 0}% を表示中）`
+                      : `※ローカル簡易判定（一致度 ${res.avgScore ?? 0}%）です。Gemini APIを設定すると手書き文字を正確に読み取れます。`
+                    }
+                  </span>
                   <button type="button" onclick="App.openAiGradingModal()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold shrink-0">
                     ⚡ AI高精度採点を設定
                   </button>
@@ -7686,7 +7893,7 @@
         if (!passed) {
           SoundManager.playSE('stageFail');
           const root = document.getElementById('app-root');
-          const isAdv = this.mode === 'adventure';
+          const isAdv = this.mode === 'adventure' || this.mode === 'secretChallenge';
           root.innerHTML = `
             <div class="max-w-xl mx-auto flex flex-col items-center gap-5 py-4 text-center">
               <div class="px-4 py-1.5 rounded-full bg-rose-900/90 border-2 border-rose-400 text-rose-100 font-pixel text-sm shadow-lg">
@@ -7721,7 +7928,7 @@
 
               <div class="flex flex-col sm:flex-row gap-3 w-full">
                 ${isAdv ? `
-                  <button onclick="QuizEngine.startAdventure()" class="voxel-btn btn-redstone flex-1 py-4 text-base sm:text-lg font-pixel">
+                  <button onclick="${this.mode === 'secretChallenge' ? 'QuizEngine.startSecretChallenge()' : 'QuizEngine.startAdventure()'}" class="voxel-btn btn-redstone flex-1 py-4 text-base sm:text-lg font-pixel">
                     🔄 最初からやり直す（Lv.1へ）
                   </button>
                 ` : `
@@ -7780,7 +7987,7 @@
         if (newlyUnlockedStages.length > 0) SoundManager.playSE('unlock');
         else SoundManager.playSE('levelUp');
 
-        const canGoNextAdv = this.mode === 'adventure' && (this.adventureStep + 1 < this.adventureOrder.length);
+        const canGoNextAdv = (this.mode === 'adventure' || this.mode === 'secretChallenge') && (this.adventureStep + 1 < this.adventureOrder.length);
         const nextAdvIdx = canGoNextAdv ? this.adventureOrder[this.adventureStep + 1] : -1;
         const nextStageObj = nextAdvIdx >= 0 ? STAGES[nextAdvIdx] : null;
         const scoreRank = this.stageScore >= 95 ? 'S+ 神速マスター' : this.stageScore >= 80 ? 'S 達人級' : this.stageScore >= 70 ? 'A 優秀' : 'B 合格';
@@ -7899,7 +8106,7 @@
         // 4レベル連続クエスト完走回数を +1 カウント！（100回でミュージックルーム解放！）
         let justUnlockedMusicRoom = false;
         let countedFullQuest = false;
-        if (this.mode === 'adventure') {
+        if (this.mode === 'adventure' || this.mode === 'secretChallenge') {
           const prevCount = Number(prof.questCount) || 0;
           prof.questCount = prevCount + 1;
           countedFullQuest = true;
@@ -8714,6 +8921,52 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
               </div>
             </div>
           `;
+        } else if (tab === 'profiles') {
+          bodyHtml = `
+            <div class="flex flex-col gap-3 text-xs sm:text-sm">
+              <div class="p-3.5 rounded-xl bg-amber-950/50 border border-amber-400/60 text-amber-100 text-xs leading-relaxed">
+                <strong>👤 キャラクターデータのリセット管理</strong><br>
+                ・<strong>経験値・称号リセット</strong>：経験値(XP)・獲得称号・装備中称号を0に戻します（秘宝・バイオーム解放・問題別成績はそのまま残ります）。<br>
+                ・<strong>全データ完全初期化</strong>：経験値・称号・秘宝・完走回数・バイオーム解放・問題別成績をすべて初期状態に戻します。
+                ${isCloud ? '<br><span class="text-emerald-300 font-bold">☁️ クラウド連携中のため、非公開スプレッドシート（Profiles / MemberStats）にも即反映され、他端末でも復活しません。</span>' : ''}
+              </div>
+
+              <div class="flex flex-col gap-2.5">
+                ${Store.profiles.map(p => {
+                  const rank = Store.getRank(p.xp);
+                  const dTitles = Store.getDisplayTitles(p).length;
+                  const qc = Number(p.questCount) || 0;
+                  return `
+                    <div class="p-3.5 rounded-xl bg-slate-900/90 border border-indigo-400/50 flex flex-col gap-2.5">
+                      <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-xl overflow-hidden border-2 border-amber-300 shrink-0">${Sprites[p.sprite]()}</div>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-pixel text-base text-amber-300">${this.escapeHtml(p.name)}</span>
+                            <span class="text-xs font-bold ${rank.color}">${rank.icon} ${rank.name}</span>
+                            <span class="font-pixel text-xs text-emerald-300">${p.xp} XP</span>
+                          </div>
+                          <div class="text-[11px] text-slate-300 mt-0.5">
+                            称号 ${dTitles}種 ／ 秘宝 ${(p.treasures || []).length}種 ／ 完走 ${qc}回 ／ 正解 ${p.totalCorrect}/${p.totalAnswered}問
+                          </div>
+                        </div>
+                      </div>
+                      <div id="reset-prof-box-${p.id}" class="flex flex-wrap gap-2">
+                        <button type="button" onclick="ParentAdmin.requestResetProfile('${p.id}', 'xp_titles')"
+                          class="px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-amber-950 text-xs font-extrabold transition">
+                          🎖️ 経験値・称号をリセット
+                        </button>
+                        <button type="button" onclick="ParentAdmin.requestResetProfile('${p.id}', 'all')"
+                          class="px-3 py-2 rounded-lg bg-rose-800 hover:bg-rose-700 text-rose-100 text-xs font-bold transition">
+                          🗑️ 全データ完全初期化
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
         }
 
         UI.openModal('🛡️ 親用チェック＆問題編集ダッシュボード', `
@@ -8727,6 +8980,10 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
                 <button onclick="ParentAdmin.openDashboard('questions')"
                   class="px-3 py-2 rounded-xl text-xs font-bold transition ${tab === 'questions' ? 'bg-amber-500 text-amber-950 shadow' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">
                   ✏️ 問題一覧・編集 (${Store.questions.length})
+                </button>
+                <button onclick="ParentAdmin.openDashboard('profiles')"
+                  class="px-3 py-2 rounded-xl text-xs font-bold transition ${tab === 'profiles' ? 'bg-fuchsia-500 text-white shadow' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">
+                  👤 キャラリセット
                 </button>
                 <button onclick="ParentAdmin.openDashboard('tools')"
                   class="px-3 py-2 rounded-xl text-xs font-bold transition ${tab === 'tools' ? 'bg-sky-500 text-sky-950 shadow' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}">
@@ -9079,6 +9336,61 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
         Store.resetDefaultQuestions();
         UI.toast(alsoCloud ? '🔄 アプリ＆非公開シートを初期44問へ復元しました！' : '🔄 この端末を初期44問へ復元しました！', 'success');
         this.openDashboard('tools');
+        App.refreshCurrentView();
+      },
+
+      requestResetProfile(memberId, mode) {
+        SoundManager.playSE('select');
+        const prof = Store.profiles.find(p => p.id === memberId);
+        const box = document.getElementById(`reset-prof-box-${memberId}`);
+        if (!prof || !box) return;
+        const label = mode === 'all' ? '全データ完全初期化' : '経験値・称号をリセット';
+        box.innerHTML = `
+          <div class="w-full p-2.5 rounded-xl bg-rose-950/75 border border-rose-400 flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-rose-100">本当に「${this.escapeHtml(prof.name)}」の【${label}】を実行しますか？</span>
+            <button type="button" onclick="ParentAdmin.confirmResetProfile('${memberId}', '${mode}')"
+              class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold">
+              ✅ はい、実行する
+            </button>
+            <button type="button" onclick="ParentAdmin.openDashboard('profiles')"
+              class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold">
+              キャンセル
+            </button>
+          </div>
+        `;
+      },
+
+      async confirmResetProfile(memberId, mode) {
+        const profBefore = Store.profiles.find(p => p.id === memberId);
+        if (!profBefore) return;
+        const prevBackup = JSON.parse(JSON.stringify(profBefore));
+        const resetProf = Store.resetProfileData(memberId, mode);
+        if (!resetProf) return;
+
+        if (CloudSync.isEnabled()) {
+          try {
+            await CloudSync.resetProfile(resetProf, mode === 'all', this.verifiedPin);
+          } catch (err) {
+            const idx = Store.profiles.findIndex(p => p.id === memberId);
+            if (idx >= 0) {
+              Store.profiles[idx] = prevBackup;
+              Store.saveProfilesLocalOnly();
+            }
+            SoundManager.playSE('wrong');
+            const hint = err?.code === 'UNKNOWN_ACTION'
+              ? '（GASを gas_backend_v7.js へ更新＆新バージョンでデプロイしてください）'
+              : '';
+            UI.toast(`❌ シート側のリセット失敗：${err.message}${hint}`, 'error');
+            this.openDashboard('profiles');
+            return;
+          }
+        }
+
+        SoundManager.playSE('levelUp');
+        const label = mode === 'all' ? '全データを完全初期化' : '経験値と称号をリセット';
+        UI.toast(`✅ 「${resetProf.name}」の${label}しました！${CloudSync.isEnabled() ? '（シート反映済）' : ''}`, 'success');
+        App.updateHeader();
+        this.openDashboard('profiles');
         App.refreshCurrentView();
       }
     };
@@ -9603,24 +9915,32 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
                 </div>
               </div>
 
-              <!-- メインクエスト出撃ボタン -->
-              <div class="grid grid-cols-1 ${hasHigherBiome ? 'sm:grid-cols-2' : ''} gap-3">
-                <button onclick="QuizEngine.startAdventure(false)"
+              <!-- メインクエスト出撃ボタン＆隠し極限モード（ロック中） -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button onclick="QuizEngine.startAdventure()"
                   class="voxel-btn btn-gold py-5 px-5 text-lg sm:text-xl font-pixel flex flex-col items-center justify-center gap-1 shadow-xl">
                   <span>⚔️ 4レベル連続クエストに挑戦！！</span>
                   <span class="text-[11px] sm:text-xs font-ud font-extrabold opacity-90">
-                    ${selGLabel}｜51点以上突破ルール（完走で秘宝＆称号GET！）
+                    🎲 解放済ステージからランダム出現｜${selGLabel}
                   </span>
                 </button>
-                ${hasHigherBiome ? `
-                  <button onclick="QuizEngine.startAdventure(true)"
-                    class="voxel-btn btn-amethyst py-5 px-5 text-base sm:text-lg font-pixel flex flex-col items-center justify-center gap-1 shadow-xl">
-                    <span>🔥 解放済み・上位バイオーム連戦へ！</span>
+                ${this.testUnlockAll ? `
+                  <button onclick="QuizEngine.startSecretChallenge()"
+                    class="voxel-btn btn-amethyst py-5 px-5 text-base sm:text-lg font-pixel flex flex-col items-center justify-center gap-1 shadow-xl border-fuchsia-300">
+                    <span>🔥 【隠し】苦手＆Lv.4 極限連戦！（テスト解放）</span>
                     <span class="text-[11px] sm:text-xs font-ud font-bold text-purple-100">
-                      解放済みの最難関バイオーム（裏ボス含む）で4連戦！
+                      自身の低正答率問題とLv.4超難問だけが出る上位バイオーム連戦！
                     </span>
                   </button>
-                ` : ''}
+                ` : `
+                  <button onclick="QuizEngine.startSecretChallenge()"
+                    class="rounded-2xl border-2 border-dashed border-slate-600 bg-slate-950/75 hover:border-purple-400/70 py-5 px-5 text-slate-400 flex flex-col items-center justify-center gap-1 transition">
+                    <span class="font-pixel text-base sm:text-lg text-slate-300">🔒 ？？？（隠しモード・ロック中）</span>
+                    <span class="text-[11px] text-slate-400 font-ud font-bold">
+                      上位バイオーム極限連戦（苦手問題＆Lv.4限定・今後解放予定）
+                    </span>
+                  </button>
+                `}
               </div>
 
               <!-- ワールド制覇＆クエスト完走進捗サマリー（閲覧専用） -->
@@ -9780,7 +10100,7 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
 
         if (curTab === 'stats') {
           const qStatRows = Object.entries(activeP.questionStats || {})
-            .filter(([, st]) => (Number(st?.total) || 0) > 0)
+            .filter(([k, st]) => !k.startsWith('_') && st && typeof st === 'object' && (Number(st?.total) || 0) > 0)
             .map(([qId, st]) => {
               const attempts = Number(st.total) || 0;
               const correct = Math.min(attempts, Number(st.correct) || 0);
@@ -10257,18 +10577,26 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
 
             <!-- 方式2：GASプロキシ経由（家族全員の端末で共有＆キー完全秘匿） -->
             <div class="p-4 rounded-xl bg-slate-900/90 border border-sky-400/50 flex flex-col gap-2">
-              <div class="font-pixel text-sky-300 text-sm">☁️ 方式2：GASバックエンド（v6）へ1回設定して家族全端末で共有</div>
+              <div class="font-pixel text-sky-300 text-sm">☁️ 方式2：GASバックエンド（v7）へ1回設定して家族全端末で共有</div>
               <p class="text-xs text-slate-300 leading-relaxed">
-                お子様のiPadやスマホにAPIキーを入力したくない場合は、<strong>gas_backend_v6.js</strong> へ更新し、Apps Scriptの「プロジェクトの設定 → スクリプト プロパティ」に <code>GEMINI_API_KEY</code> を追加するだけで、クラウド連携済みの全端末から自動で高精度AI採点が使えます！
+                お子様のiPadやスマホにAPIキーを入力したくない場合は、<strong>gas_backend_v7.js</strong> へ更新し、Apps Scriptの「プロジェクトの設定 → スクリプト プロパティ」に <code>GEMINI_API_KEY</code> を追加するだけで、クラウド連携済みの全端末から自動で高精度AI採点が使えます！
               </p>
               <div class="text-[11px] font-bold ${isGasOn && CloudSync.config.aiGradingEnabled ? 'text-emerald-300' : 'text-amber-300'}">
                 ${isGasOn && CloudSync.config.aiGradingEnabled
-                  ? '✅ GAS側の GEMINI_API_KEY を検出済みです！全端末でAI採点が利用できます。'
+                  ? '✅ GAS側の GEMINI_API_KEY を検出済みです！下のテストボタンで実際に採点が通るか確認できます。'
                   : isGasOn
-                    ? 'ℹ️ GAS連携中です。gas_backend_v6.js に更新＆GEMINI_API_KEYを設定後、「☁️ 同期済」→「接続テスト」を押すと有効化されます。'
+                    ? 'ℹ️ GAS連携中です。gas_backend_v7.js に更新＆GEMINI_API_KEYを設定し、Apps Scriptで「testGeminiInGAS」を実行・承認→新バージョンデプロイしてください。'
                     : 'ℹ️ まだGAS連携が未設定です（上の「方式1」ならGASなしでも今すぐ爆速AI採点が使えます）。'
                 }
               </div>
+              ${isGasOn ? `
+                <button type="button" onclick="App.testGasGeminiGrading()" class="voxel-btn btn-diamond py-2.5 text-xs sm:text-sm font-pixel mt-1">
+                  🧪 GAS経由のAI採点を今すぐ接続テスト！
+                </button>
+                <div id="gas-ai-test-result" class="text-[11px] text-slate-300 leading-relaxed">
+                  ${HandwritingGrader.lastGasError ? `<span class="text-rose-300 font-bold">直前のエラー：${esc(HandwritingGrader.lastGasError)}</span>` : '※うまく動かない原因（未デプロイ／UrlFetchApp未承認／キー未設定など）を即診断します。'}
+                </div>
+              ` : ''}
             </div>
           </div>
         `);
@@ -10315,6 +10643,57 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
         SoundManager.playSE('click');
         UI.toast('🗑 ブラウザ直結のGemini APIキーを削除しました', 'info');
         this.openAiGradingModal();
+      },
+
+      async testGasGeminiGrading() {
+        if (!CloudSync.isEnabled()) {
+          UI.toast('先にGAS連携を設定してください', 'error');
+          return;
+        }
+        SoundManager.playSE('click');
+        const box = document.getElementById('gas-ai-test-result');
+        if (box) box.innerHTML = '<span class="text-sky-300 font-bold animate-pulse">⏳ GAS経由でテスト画像（「日」）をAI採点中…（最大25秒）</span>';
+
+        try {
+          const testCanvas = document.createElement('canvas');
+          testCanvas.width = 160;
+          testCanvas.height = 160;
+          const tctx = testCanvas.getContext('2d');
+          tctx.fillStyle = '#ffffff';
+          tctx.fillRect(0, 0, 160, 160);
+          tctx.fillStyle = '#111827';
+          tctx.font = '700 110px "BIZ UDPGothic", serif';
+          tctx.textAlign = 'center';
+          tctx.textBaseline = 'middle';
+          tctx.fillText('日', 80, 84);
+          const b64 = testCanvas.toDataURL('image/jpeg', 0.8).replace(/^data:image\/jpeg;base64,/, '');
+
+          const t0 = performance.now();
+          const res = await CloudSync.gradeHandwriting(b64, '日', 1);
+          const sec = ((performance.now() - t0) / 1000).toFixed(2);
+          CloudSync.config.aiGradingEnabled = true;
+          CloudSync.saveConfig();
+          HandwritingGrader.lastGasError = '';
+          SoundManager.playSE('levelUp');
+          const msg = `✅ GAS経由AI採点 成功！（モデル: ${res.model} / 応答: ${sec}秒 / 読取:「${res.recognized}」）`;
+          if (box) box.innerHTML = `<span class="text-emerald-300 font-bold">${ParentAdmin.escapeHtml(msg)}</span>`;
+          UI.toast(msg, 'success');
+        } catch (err) {
+          SoundManager.playSE('wrong');
+          let detail = err?.message || '不明なエラー';
+          if (err?.code === 'UNKNOWN_ACTION') {
+            detail = 'GASが旧バージョンのままデプロイされています。gas_backend_v7.js を保存後、「デプロイを管理 → 鉛筆 → 新バージョン」で再デプロイしてください。';
+          } else if (err?.code === 'URLFETCH_PERMISSION_REQUIRED') {
+            detail = 'GAS側で外部通信（UrlFetchApp）の権限が未承認です。Apps Scriptエディタで関数「testGeminiInGAS」を1回実行して権限を承認後、新バージョンで再デプロイしてください。';
+          } else if (err?.code === 'AI_NOT_CONFIGURED') {
+            CloudSync.config.aiGradingEnabled = false;
+            CloudSync.saveConfig();
+            detail = 'GAS側で GEMINI_API_KEY が検出できません。「プロジェクトの設定 → スクリプト プロパティ」に GEMINI_API_KEY を保存後、新バージョンで再デプロイしてください。';
+          }
+          HandwritingGrader.lastGasError = detail;
+          if (box) box.innerHTML = `<span class="text-rose-300 font-bold">❌ 失敗原因：${ParentAdmin.escapeHtml(detail)}</span>`;
+          UI.toast(`❌ GAS AIテスト失敗：${detail}`, 'error');
+        }
       },
 
       /* --- 5. 子どものテスト画像→問題生成AIプロンプトモーダル --- */
