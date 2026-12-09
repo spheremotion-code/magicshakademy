@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>ブロック魔法学園：歴史クエスト</title>
+  <!-- iPad / iPhone ホーム画面アイコン＆フルスクリーンアプリ設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="歴史クエスト" />
+  <meta name="theme-color" content="#0b1026" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./apple-touch-icon.png" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Tone.js（ステージ別BGM＆効果音生成用） -->
@@ -456,7 +465,7 @@
       );
     }
 
-    /* バイオーム背景固定レイヤー */
+    /* バイオーム動的背景レイヤー（右→左スライド＆奥へ進む3D遠近アニメーション） */
     #biome-bg-layer {
       position: fixed;
       inset: 0;
@@ -464,6 +473,155 @@
       pointer-events: none;
       overflow: hidden;
       transition: background 0.65s ease;
+    }
+    #biome-bg-layer.biome-motion-off *,
+    #biome-bg-layer.biome-motion-off {
+      animation-play-state: paused !important;
+    }
+
+    @keyframes biomeSlideLeft {
+      0% { transform: translate3d(0, 0, 0); }
+      100% { transform: translate3d(-50%, 0, 0); }
+    }
+    .biome-scroll-layer {
+      position: absolute;
+      inset: 0;
+      width: 200%;
+      height: 100%;
+      display: flex;
+      will-change: transform;
+      animation: biomeSlideLeft var(--dur, 26s) linear infinite;
+    }
+    .biome-scroll-layer > svg {
+      width: 50%;
+      height: 100%;
+      flex: 0 0 50%;
+      display: block;
+    }
+
+    /* 奥へ進んでいるように見せる3D前進トンネル／回廊フレーム */
+    @keyframes biomeDepthZoom {
+      0% {
+        opacity: 0;
+        transform: translate3d(-50%, -50%, 0) scale(0.14);
+      }
+      16% {
+        opacity: 0.78;
+      }
+      82% {
+        opacity: 0.58;
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(-50%, -50%, 0) scale(2.55);
+      }
+    }
+    .biome-depth-frame {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 112vmax;
+      height: 112vmax;
+      max-width: 1500px;
+      max-height: 1000px;
+      will-change: transform, opacity;
+      animation: biomeDepthZoom var(--dur, 7.2s) cubic-bezier(0.32, 0.02, 0.74, 0.98) infinite;
+      animation-delay: var(--delay, 0s);
+      opacity: 0;
+    }
+
+    /* 中心から手前へ飛び出すワープ粒子 */
+    @keyframes biomeWarpDot {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, 0, 0) scale(0.25);
+      }
+      22% {
+        opacity: 0.9;
+      }
+      100% {
+        opacity: 0;
+        transform: translate3d(var(--wx), var(--wy), 0) scale(2.2);
+      }
+    }
+    .biome-warp-dot {
+      position: absolute;
+      left: 50%;
+      top: 48%;
+      border-radius: 3px;
+      will-change: transform, opacity;
+      animation: biomeWarpDot var(--dur, 3.6s) ease-in infinite;
+      animation-delay: var(--delay, 0s);
+      opacity: 0;
+    }
+
+    /* 上昇パーティクル（泡・火の粉・魔法オーブ） */
+    @keyframes biomeRiseUp {
+      0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.7); }
+      20% { opacity: 0.8; }
+      85% { opacity: 0.55; }
+      100% { opacity: 0; transform: translate3d(var(--drift, -40px), -105vh, 0) scale(1.15); }
+    }
+    .biome-rise-dot {
+      position: absolute;
+      bottom: -24px;
+      will-change: transform, opacity;
+      animation: biomeRiseUp var(--dur, 7s) linear infinite;
+      animation-delay: var(--delay, 0s);
+      opacity: 0;
+    }
+
+    /* 斜め降雪パーティクル */
+    @keyframes biomeSnowFall {
+      0% { opacity: 0; transform: translate3d(0, -10vh, 0); }
+      15% { opacity: 0.85; }
+      88% { opacity: 0.7; }
+      100% { opacity: 0; transform: translate3d(-26vw, 112vh, 0); }
+    }
+    .biome-snow-dot {
+      position: absolute;
+      top: -16px;
+      will-change: transform, opacity;
+      animation: biomeSnowFall var(--dur, 8s) linear infinite;
+      animation-delay: var(--delay, 0s);
+      opacity: 0;
+    }
+
+    /* オーロラ・流れ星 */
+    @keyframes biomeAuroraWave {
+      0%, 100% { transform: translate3d(0, 0, 0) scaleY(1); opacity: 0.34; }
+      50% { transform: translate3d(-4%, 10px, 0) scaleY(1.18); opacity: 0.58; }
+    }
+    .biome-aurora {
+      position: absolute;
+      inset: 0;
+      animation: biomeAuroraWave 7s ease-in-out infinite;
+    }
+
+    @keyframes biomeShootingStar {
+      0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(-28deg) scaleX(0.4); }
+      12% { opacity: 0.95; }
+      38% { opacity: 0; transform: translate3d(-340px, 180px, 0) rotate(-28deg) scaleX(1.2); }
+      100% { opacity: 0; transform: translate3d(-340px, 180px, 0) rotate(-28deg); }
+    }
+    .biome-star-streak {
+      position: absolute;
+      width: 96px;
+      height: 3px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #fef08a, rgba(255,255,255,0.85), transparent);
+      animation: biomeShootingStar var(--dur, 6.5s) ease-out infinite;
+      animation-delay: var(--delay, 0s);
+      opacity: 0;
+    }
+
+    /* Lv.999 MAX 虹色レジェンドオーラ枠 */
+    @keyframes legendAuraGlow {
+      0%, 100% { box-shadow: 0 0 14px rgba(250, 204, 21, 0.9), 0 0 28px rgba(56, 189, 248, 0.7); border-color: #fde047; }
+      50% { box-shadow: 0 0 20px rgba(232, 121, 249, 0.95), 0 0 36px rgba(52, 211, 153, 0.8); border-color: #f0abfc; }
+    }
+    .avatar-aura-legend {
+      animation: legendAuraGlow 2.4s ease-in-out infinite;
     }
 
     /* カスタムスクロールバー */
@@ -824,134 +982,321 @@
       }
     };
 
-    /* --- バイオーム別ビジュアル背景（グラデーション＋ボクセル風SVG景観） --- */
+    /* --- バイオーム別・動的アニメーション背景（右→左スライド＆奥へ進む3D前進演出） --- */
     const BiomeThemes = {
-      lobby: {
-        bg: 'radial-gradient(circle at 18% 15%, rgba(99, 102, 241, 0.28), transparent 38%), radial-gradient(circle at 82% 18%, rgba(234, 179, 8, 0.18), transparent 36%), linear-gradient(160deg, #0b1026 0%, #151436 52%, #0e172a 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-25">
-          <g fill="#fef08a"><rect x="120" y="70" width="6" height="6"/><rect x="340" y="110" width="8" height="8"/><rect x="780" y="65" width="6" height="6"/><rect x="1020" y="120" width="8" height="8"/><rect x="560" y="55" width="5" height="5"/></g>
-          <path d="M0 540 L0 480 L90 480 L90 440 L190 440 L190 490 L320 490 L320 420 L420 420 L420 470 L600 470 L600 450 L740 450 L740 495 L920 495 L920 430 L1060 430 L1060 485 L1200 485 L1200 600 L0 600 Z" fill="#1e1b4b"/>
-        </svg>`
+      MOTION_STORAGE_KEY: 'bma_bg_motion_v1',
+      motionEnabled: true,
+      currentKey: 'lobby',
+
+      init() {
+        try {
+          const saved = localStorage.getItem(this.MOTION_STORAGE_KEY);
+          if (saved === 'off') this.motionEnabled = false;
+        } catch (_) {}
       },
+
+      setMotionEnabled(enabled) {
+        this.motionEnabled = Boolean(enabled);
+        try { localStorage.setItem(this.MOTION_STORAGE_KEY, this.motionEnabled ? 'on' : 'off'); } catch (_) {}
+        const layer = document.getElementById('biome-bg-layer');
+        if (layer) layer.classList.toggle('biome-motion-off', !this.motionEnabled);
+      },
+
+      makeScrollLayer(svgInner, durSec, opacity = 0.55) {
+        const svg = `<svg viewBox="0 0 1200 600" preserveAspectRatio="none" style="opacity:${opacity}">${svgInner}</svg>`;
+        return `<div class="biome-scroll-layer" style="--dur:${durSec}s">${svg}${svg}</div>`;
+      },
+
+      makeDepthTunnel(frameSvgInner, count = 6, durSec = 7.2) {
+        return Array.from({ length: count }, (_, i) => {
+          const delay = -((durSec / count) * i).toFixed(2);
+          return `<div class="biome-depth-frame" style="--dur:${durSec}s;--delay:${delay}s">
+            <svg viewBox="0 0 1000 700" preserveAspectRatio="none" class="w-full h-full">${frameSvgInner}</svg>
+          </div>`;
+        }).join('');
+      },
+
+      makeWarpParticles(colors, count = 24, durBase = 3.2) {
+        return Array.from({ length: count }, (_, i) => {
+          const ang = (Math.PI * 2 * i) / count + (i % 3) * 0.12;
+          const dist = 42 + (i % 5) * 14;
+          const wx = (Math.cos(ang) * dist).toFixed(1) + 'vw';
+          const wy = (Math.sin(ang) * dist).toFixed(1) + 'vh';
+          const sz = 4 + (i % 4) * 2;
+          const dur = (durBase + (i % 5) * 0.55).toFixed(2);
+          const delay = -((i * 0.43) % (durBase + 1.5)).toFixed(2);
+          const col = colors[i % colors.length];
+          return `<div class="biome-warp-dot" style="width:${sz}px;height:${sz}px;background:${col};box-shadow:0 0 ${sz * 2}px ${col};--wx:${wx};--wy:${wy};--dur:${dur}s;--delay:${delay}s"></div>`;
+        }).join('');
+      },
+
+      makeRisingParticles(colors, count = 18, shape = 'square', driftPx = -50) {
+        return Array.from({ length: count }, (_, i) => {
+          const left = ((i * 5.7 + 3) % 96).toFixed(1);
+          const sz = 5 + (i % 4) * 3;
+          const dur = (5.2 + (i % 6) * 1.1).toFixed(2);
+          const delay = -((i * 0.71) % 8).toFixed(2);
+          const col = colors[i % colors.length];
+          const rad = (shape === 'circle' || shape === 'bubble') ? '9999px' : '2px';
+          const border = shape === 'bubble' ? `border:2px solid ${col};background:rgba(255,255,255,0.14);` : `background:${col};box-shadow:0 0 10px ${col};`;
+          return `<div class="biome-rise-dot" style="left:${left}%;width:${sz}px;height:${sz}px;border-radius:${rad};${border}--drift:${driftPx - (i % 4) * 15}px;--dur:${dur}s;--delay:${delay}s"></div>`;
+        }).join('');
+      },
+
+      makeSnowParticles(count = 24) {
+        return Array.from({ length: count }, (_, i) => {
+          const left = ((i * 4.9 + 2) % 115).toFixed(1);
+          const sz = 4 + (i % 4) * 2;
+          const dur = (5.5 + (i % 5) * 1.25).toFixed(2);
+          const delay = -((i * 0.63) % 9).toFixed(2);
+          return `<div class="biome-snow-dot" style="left:${left}%;width:${sz}px;height:${sz}px;background:#ffffff;box-shadow:0 0 8px #bae6fd;border-radius:1px;--dur:${dur}s;--delay:${delay}s"></div>`;
+        }).join('');
+      },
+
+      lobby: {
+        bg: 'radial-gradient(circle at 18% 15%, rgba(99, 102, 241, 0.30), transparent 38%), radial-gradient(circle at 82% 18%, rgba(234, 179, 8, 0.20), transparent 36%), linear-gradient(160deg, #0b1026 0%, #151436 52%, #0e172a 100%)',
+        build() {
+          const stars = BiomeThemes.makeScrollLayer(`
+            <g fill="#fef08a" opacity="0.75">
+              <rect x="80" y="65" width="6" height="6"/><rect x="240" y="130" width="5" height="5"/><rect x="430" y="55" width="7" height="7"/>
+              <rect x="640" y="110" width="5" height="5"/><rect x="820" y="70" width="6" height="6"/><rect x="1030" y="140" width="7" height="7"/>
+              <rect x="150" y="210" width="4" height="4"/><rect x="540" y="190" width="5" height="5"/><rect x="920" y="220" width="4" height="4"/>
+            </g>`, 56, 0.55);
+          const castle = BiomeThemes.makeScrollLayer(`
+            <path d="M0 545 L0 480 L90 480 L90 435 L190 435 L190 490 L310 490 L310 410 L420 410 L420 470 L600 470 L600 445 L740 445 L740 495 L910 495 L910 420 L1050 420 L1050 485 L1200 485 L1200 600 L0 600 Z" fill="#1e1b4b"/>
+            <g fill="#fde047" opacity="0.55"><rect x="125" y="455" width="12" height="14"/><rect x="350" y="432" width="14" height="16"/><rect x="955" y="442" width="14" height="16"/></g>`, 42, 0.42);
+          const streaks = `
+            <div class="biome-star-streak" style="top:14%;left:82%;--dur:6.2s;--delay:0s"></div>
+            <div class="biome-star-streak" style="top:26%;left:52%;--dur:8.5s;--delay:-3.2s"></div>`;
+          const orbs = BiomeThemes.makeRisingParticles(['#fde047', '#34d399', '#818cf8'], 12, 'circle', -30);
+          return stars + castle + streaks + orbs;
+        }
+      },
+
+      /* === Lv.1 平原：右→左 3層パララックス横スクロール === */
       l1_plains: {
         bg: 'linear-gradient(180deg, #0c4a6e 0%, #0369a1 34%, #15803d 74%, #14532d 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-45">
-          <g fill="#e0f2fe" opacity="0.65"><rect x="90" y="70" width="140" height="28"/><rect x="120" y="52" width="80" height="20"/><rect x="760" y="95" width="170" height="30"/><rect x="800" y="75" width="90" height="22"/></g>
-          <rect x="0" y="455" width="1200" height="145" fill="#166534"/>
-          <rect x="0" y="445" width="1200" height="22" fill="#4ade80"/>
-          <g fill="#22c55e"><rect x="120" y="385" width="60" height="60"/><rect x="142" y="445" width="16" height="30" fill="#78350f"/><rect x="980" y="365" width="80" height="80"/><rect x="1010" y="445" width="20" height="35" fill="#78350f"/></g>
-          <g><rect x="280" y="433" width="10" height="12" fill="#facc15"/><rect x="330" y="433" width="10" height="12" fill="#f43f5e"/><rect x="820" y="433" width="10" height="12" fill="#facc15"/></g>
-        </svg>`
+        build() {
+          const clouds = BiomeThemes.makeScrollLayer(`
+            <g fill="#e0f2fe" opacity="0.72">
+              <rect x="70" y="66" width="150" height="28"/><rect x="105" y="46" width="84" height="22"/>
+              <rect x="460" y="98" width="120" height="24"/><rect x="488" y="80" width="66" height="20"/>
+              <rect x="820" y="60" width="175" height="30"/><rect x="860" y="40" width="95" height="22"/>
+            </g>`, 36, 0.55);
+          const farHills = BiomeThemes.makeScrollLayer(`
+            <path d="M0 465 L0 410 L140 410 L140 375 L290 375 L290 420 L480 420 L480 390 L670 390 L670 430 L860 430 L860 365 L1030 365 L1030 415 L1200 415 L1200 600 L0 600 Z" fill="#166534"/>`, 24, 0.52);
+          const nearGround = BiomeThemes.makeScrollLayer(`
+            <rect x="0" y="465" width="1200" height="135" fill="#14532d"/>
+            <rect x="0" y="452" width="1200" height="22" fill="#4ade80"/>
+            <g>
+              <rect x="110" y="382" width="68" height="62" fill="#22c55e"/><rect x="134" y="444" width="20" height="28" fill="#78350f"/>
+              <rect x="520" y="394" width="58" height="52" fill="#16a34a"/><rect x="540" y="446" width="18" height="26" fill="#78350f"/>
+              <rect x="930" y="370" width="82" height="74" fill="#22c55e"/><rect x="960" y="444" width="22" height="30" fill="#78350f"/>
+            </g>
+            <g>
+              <rect x="270" y="438" width="12" height="14" fill="#facc15"/><rect x="315" y="440" width="12" height="12" fill="#f43f5e"/>
+              <rect x="720" y="438" width="12" height="14" fill="#fde047"/><rect x="770" y="440" width="12" height="12" fill="#38bdf8"/>
+            </g>`, 12, 0.62);
+          return clouds + farHills + nearGround;
+        }
       },
+
+      /* === Lv.1 砂漠：右→左 3層パララックス横スクロール === */
       l1_desert: {
         bg: 'linear-gradient(180deg, #7c2d12 0%, #b45309 35%, #d97706 72%, #78350f 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-45">
-          <rect x="930" y="55" width="76" height="76" fill="#fef08a" opacity="0.8"/>
-          <polygon points="180,470 360,290 540,470" fill="#b45309"/>
-          <polygon points="360,290 540,470 430,470" fill="#92400e"/>
-          <polygon points="620,470 760,340 900,470" fill="#a16207"/>
-          <rect x="0" y="465" width="1200" height="135" fill="#ca8a04"/>
-          <rect x="0" y="455" width="1200" height="18" fill="#fde047"/>
-          <g fill="#15803d"><rect x="110" y="385" width="22" height="75"/><rect x="88" y="405" width="22" height="16"/><rect x="132" y="395" width="22" height="16"/><rect x="1040" y="390" width="22" height="70"/></g>
-        </svg>`
+        build() {
+          const sun = `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="absolute inset-0 w-full h-full opacity-55"><rect x="940" y="55" width="76" height="76" fill="#fef08a"/></svg>`;
+          const pyramids = BiomeThemes.makeScrollLayer(`
+            <polygon points="120,475 310,280 500,475" fill="#b45309"/><polygon points="310,280 500,475 390,475" fill="#92400e"/>
+            <polygon points="640,475 790,320 940,475" fill="#a16207"/><polygon points="790,320 940,475 855,475" fill="#78350f"/>`, 30, 0.52);
+          const nearDesert = BiomeThemes.makeScrollLayer(`
+            <rect x="0" y="470" width="1200" height="130" fill="#ca8a04"/>
+            <rect x="0" y="458" width="1200" height="18" fill="#fde047"/>
+            <g fill="#15803d">
+              <rect x="110" y="384" width="24" height="78"/><rect x="86" y="406" width="24" height="16"/><rect x="134" y="394" width="24" height="16"/>
+              <rect x="570" y="396" width="22" height="66"/><rect x="592" y="410" width="20" height="14"/>
+              <rect x="990" y="380" width="24" height="82"/><rect x="966" y="402" width="24" height="16"/><rect x="1014" y="392" width="24" height="16"/>
+            </g>`, 12.5, 0.62);
+          const sandDust = BiomeThemes.makeRisingParticles(['#fef08a', '#fdba74'], 14, 'square', -140);
+          return sun + pyramids + nearDesert + sandDust;
+        }
       },
+
+      /* === Lv.1 村：右→左 3層パララックス横スクロール === */
       l1_village: {
         bg: 'linear-gradient(180deg, #1e3a8a 0%, #3730a3 36%, #065f46 76%, #14532d 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-45">
-          <rect x="0" y="470" width="1200" height="130" fill="#14532d"/>
-          <rect x="0" y="460" width="1200" height="18" fill="#34d399"/>
-          <g><rect x="110" y="360" width="150" height="100" fill="#78350f"/><polygon points="90,360 185,295 280,360" fill="#451a03"/><rect x="140" y="395" width="32" height="32" fill="#fef08a"/><rect x="200" y="395" width="32" height="32" fill="#fef08a"/></g>
-          <g><rect x="860" y="340" width="190" height="120" fill="#57534e"/><polygon points="840,340 955,270 1070,340" fill="#78350f"/><rect x="900" y="385" width="36" height="36" fill="#fde047"/><rect x="975" y="385" width="36" height="36" fill="#fde047"/></g>
-          <rect x="520" y="390" width="14" height="70" fill="#78350f"/><rect x="515" y="372" width="24" height="20" fill="#fbbf24"/>
-        </svg>`
+        build() {
+          const stars = BiomeThemes.makeScrollLayer(`
+            <g fill="#fef08a" opacity="0.65"><rect x="110" y="70" width="6" height="6"/><rect x="380" y="105" width="5" height="5"/><rect x="740" y="65" width="6" height="6"/><rect x="1020" y="95" width="7" height="7"/></g>`, 45, 0.55);
+          const houses = BiomeThemes.makeScrollLayer(`
+            <g><rect x="90" y="355" width="160" height="108" fill="#78350f"/><polygon points="70,355 170,290 270,355" fill="#451a03"/><rect x="122" y="392" width="32" height="32" fill="#fef08a"/><rect x="184" y="392" width="32" height="32" fill="#fef08a"/></g>
+            <g><rect x="490" y="375" width="140" height="88" fill="#64748b"/><polygon points="475,375 560,320 645,375" fill="#78350f"/><rect x="520" y="402" width="28" height="28" fill="#fde047"/><rect x="572" y="402" width="28" height="28" fill="#fde047"/></g>
+            <g><rect x="850" y="335" width="195" height="128" fill="#57534e"/><polygon points="830,335 948,265 1065,335" fill="#78350f"/><rect x="892" y="382" width="36" height="36" fill="#fde047"/><rect x="968" y="382" width="36" height="36" fill="#fde047"/></g>`, 20, 0.56);
+          const road = BiomeThemes.makeScrollLayer(`
+            <rect x="0" y="470" width="1200" height="130" fill="#14532d"/>
+            <rect x="0" y="458" width="1200" height="18" fill="#34d399"/>
+            <g><rect x="340" y="386" width="14" height="74" fill="#78350f"/><rect x="334" y="368" width="26" height="20" fill="#fbbf24"/>
+            <rect x="760" y="386" width="14" height="74" fill="#78350f"/><rect x="754" y="368" width="26" height="20" fill="#fbbf24"/>
+            <rect x="1120" y="386" width="14" height="74" fill="#78350f"/><rect x="1114" y="368" width="26" height="20" fill="#fbbf24"/></g>`, 11, 0.62);
+          return stars + houses + road;
+        }
       },
+
+      /* === Lv.2 洞窟：奥へ進む 3Dトンネル前進アニメーション === */
       l2_cave: {
-        bg: 'linear-gradient(180deg, #090d16 0%, #1e293b 45%, #0f172a 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-50">
-          <path d="M0 0 L1200 0 L1200 130 L1080 95 L980 180 L900 100 L720 140 L640 70 L460 165 L350 90 L190 150 L90 80 L0 120 Z" fill="#020617"/>
-          <path d="M0 600 L0 470 L160 470 L210 420 L340 480 L560 460 L660 410 L820 485 L1030 430 L1200 470 L1200 600 Z" fill="#1e293b"/>
-          <g fill="#22d3ee"><rect x="180" y="455" width="16" height="16"/><rect x="205" y="472" width="12" height="12"/><rect x="840" y="465" width="18" height="18"/><rect x="1050" y="455" width="14" height="14"/></g>
-          <g fill="#a855f7" opacity="0.8"><rect x="520" y="475" width="16" height="16"/><rect x="545" y="460" width="14" height="14"/></g>
-        </svg>`
+        bg: 'radial-gradient(circle at 50% 48%, #1e293b 0%, #0f172a 48%, #020617 100%)',
+        build() {
+          const tunnel = BiomeThemes.makeDepthTunnel(`
+            <path d="M0,0 H1000 V700 H0 Z M175,115 H825 V585 H175 Z" fill-rule="evenodd" fill="#0f172a" stroke="#334155" stroke-width="10"/>
+            <rect x="155" y="180" width="24" height="24" fill="#22d3ee"/><rect x="822" y="240" width="24" height="24" fill="#22d3ee"/>
+            <rect x="155" y="450" width="22" height="22" fill="#a855f7"/><rect x="822" y="470" width="22" height="22" fill="#38bdf8"/>
+            <polygon points="280,115 330,115 305,175" fill="#1e293b"/><polygon points="670,115 730,115 700,185" fill="#1e293b"/>`, 6, 7.2);
+          const gems = BiomeThemes.makeWarpParticles(['#22d3ee', '#a855f7', '#38bdf8', '#e0f2fe'], 24, 3.4);
+          return tunnel + gems;
+        }
       },
+
+      /* === Lv.2 海：右→左 パララックス＋泡上昇 === */
       l2_ocean: {
         bg: 'linear-gradient(180deg, #0284c7 0%, #0369a1 38%, #0c4a6e 76%, #082f49 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-45">
-          <g fill="#bae6fd" opacity="0.45"><rect x="140" y="140" width="16" height="16"/><rect x="170" y="210" width="10" height="10"/><rect x="420" y="180" width="14" height="14"/><rect x="880" y="130" width="18" height="18"/><rect x="920" y="220" width="12" height="12"/></g>
-          <rect x="0" y="485" width="1200" height="115" fill="#0f766e"/>
-          <g fill="#f472b6"><rect x="120" y="425" width="22" height="65"/><rect x="148" y="445" width="18" height="45"/><rect x="960" y="415" width="24" height="75"/></g>
-          <g fill="#34d399"><rect x="300" y="405" width="14" height="85"/><rect x="326" y="425" width="14" height="65"/><rect x="820" y="415" width="14" height="75"/></g>
-        </svg>`
+        build() {
+          const rays = `<div class="biome-aurora"><svg viewBox="0 0 1200 600" preserveAspectRatio="none" class="w-full h-full opacity-35">
+            <polygon points="160,0 280,0 420,600 220,600" fill="#bae6fd"/><polygon points="620,0 760,0 920,600 700,600" fill="#7dd3fc"/>
+          </svg></div>`;
+          const fish = BiomeThemes.makeScrollLayer(`
+            <g fill="#bae6fd" opacity="0.48">
+              <rect x="160" y="180" width="30" height="14"/><polygon points="190,187 204,178 204,196"/>
+              <rect x="640" y="240" width="26" height="12"/><polygon points="666,246 678,238 678,254"/>
+              <rect x="960" y="150" width="34" height="16"/><polygon points="994,158 1010,148 1010,168"/>
+            </g>`, 20, 0.55);
+          const reef = BiomeThemes.makeScrollLayer(`
+            <rect x="0" y="485" width="1200" height="115" fill="#0f766e"/>
+            <g fill="#f472b6"><rect x="110" y="422" width="24" height="68"/><rect x="140" y="444" width="18" height="46"/><rect x="740" y="415" width="26" height="75"/></g>
+            <g fill="#34d399"><rect x="310" y="400" width="16" height="90"/><rect x="338" y="422" width="16" height="68"/><rect x="950" y="410" width="16" height="80"/><rect x="978" y="430" width="16" height="60"/></g>`, 14, 0.60);
+          const bubbles = BiomeThemes.makeRisingParticles(['#bae6fd', '#e0f2fe', '#7dd3fc'], 20, 'bubble', -35);
+          return rays + fish + reef + bubbles;
+        }
       },
+
+      /* === Lv.2 雪原：右→左 パララックス＋オーロラ＋斜め降雪 === */
       l2_snow: {
         bg: 'linear-gradient(180deg, #0f172a 0%, #1e3a8a 38%, #0284c7 75%, #cbd5e1 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-50">
-          <path d="M0 160 Q300 70 600 150 T1200 120 L1200 220 Q900 260 600 200 T0 230 Z" fill="#34d399" opacity="0.28"/>
-          <g fill="#ffffff" opacity="0.75"><rect x="110" y="90" width="8" height="8"/><rect x="280" y="150" width="6" height="6"/><rect x="490" y="80" width="8" height="8"/><rect x="740" y="160" width="7" height="7"/><rect x="970" y="100" width="8" height="8"/><rect x="1100" y="190" width="6" height="6"/></g>
-          <polygon points="0,490 240,340 480,490" fill="#bae6fd" opacity="0.65"/>
-          <polygon points="740,490 980,320 1200,490" fill="#e0f2fe" opacity="0.7"/>
-          <rect x="0" y="485" width="1200" height="115" fill="#e2e8f0" opacity="0.75"/>
-        </svg>`
+        build() {
+          const aurora = `<div class="biome-aurora"><svg viewBox="0 0 1200 600" preserveAspectRatio="none" class="w-full h-full">
+            <path d="M0 150 Q300 60 600 140 T1200 110 L1200 220 Q900 265 600 195 T0 235 Z" fill="#34d399" opacity="0.42"/>
+            <path d="M0 190 Q350 110 700 175 T1200 145 L1200 250 Q850 280 500 230 T0 260 Z" fill="#38bdf8" opacity="0.32"/>
+          </svg></div>`;
+          const peaks = BiomeThemes.makeScrollLayer(`
+            <polygon points="0,490 230,320 460,490" fill="#bae6fd" opacity="0.65"/>
+            <polygon points="360,490 610,295 860,490" fill="#e0f2fe" opacity="0.7"/>
+            <polygon points="780,490 1010,330 1200,490" fill="#bae6fd" opacity="0.65"/>`, 28, 0.55);
+          const trees = BiomeThemes.makeScrollLayer(`
+            <rect x="0" y="485" width="1200" height="115" fill="#e2e8f0"/>
+            <g><polygon points="150,410 115,485 185,485" fill="#0f766e"/><polygon points="150,375 125,435 175,435" fill="#14b8a6"/><rect x="144" y="485" width="12" height="16" fill="#78350f"/></g>
+            <g><polygon points="580,400 540,485 620,485" fill="#0f766e"/><polygon points="580,362 552,428 608,428" fill="#14b8a6"/><rect x="574" y="485" width="12" height="16" fill="#78350f"/></g>
+            <g><polygon points="970,412 935,485 1005,485" fill="#0f766e"/><polygon points="970,378 945,436 995,436" fill="#14b8a6"/><rect x="964" y="485" width="12" height="16" fill="#78350f"/></g>`, 13, 0.62);
+          const snow = BiomeThemes.makeSnowParticles(26);
+          return aurora + peaks + trees + snow;
+        }
       },
+
+      /* === Lv.3 溶岩：奥へ進む 3D溶岩トンネル前進アニメーション === */
       l3_lava: {
-        bg: 'linear-gradient(180deg, #1c0a0a 0%, #7c2d12 48%, #dc2626 84%, #f97316 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-50">
-          <rect x="0" y="475" width="1200" height="125" fill="#ea580c"/>
-          <rect x="0" y="485" width="1200" height="24" fill="#fde047" opacity="0.6"/>
-          <rect x="210" y="0" width="54" height="480" fill="#f97316" opacity="0.55"/>
-          <rect x="224" y="0" width="24" height="480" fill="#fef08a" opacity="0.5"/>
-          <rect x="940" y="0" width="44" height="480" fill="#f97316" opacity="0.5"/>
-          <g fill="#fde047"><rect x="140" y="340" width="8" height="8"/><rect x="480" y="380" width="10" height="10"/><rect x="760" y="320" width="8" height="8"/><rect x="1060" y="360" width="9" height="9"/></g>
-        </svg>`
+        bg: 'radial-gradient(circle at 50% 50%, #dc2626 0%, #7c2d12 45%, #1c0a0a 100%)',
+        build() {
+          const tunnel = BiomeThemes.makeDepthTunnel(`
+            <path d="M0,0 H1000 V700 H0 Z M185,115 H815 V575 H185 Z" fill-rule="evenodd" fill="#291212" stroke="#f97316" stroke-width="10"/>
+            <rect x="185" y="552" width="630" height="28" fill="#f97316"/>
+            <rect x="210" y="558" width="580" height="12" fill="#fde047" opacity="0.8"/>
+            <rect x="175" y="115" width="22" height="445" fill="#ea580c" opacity="0.75"/>
+            <rect x="803" y="115" width="22" height="445" fill="#ea580c" opacity="0.75"/>`, 6, 6.2);
+          const sparks = BiomeThemes.makeWarpParticles(['#fde047', '#f97316', '#ef4444', '#fef08a'], 26, 2.8);
+          return tunnel + sparks;
+        }
       },
+
+      /* === Lv.3 ネザー：右→左 3層パララックス＋火の粉上昇 === */
       l3_nether: {
         bg: 'linear-gradient(180deg, #2a060f 0%, #7f1d1d 45%, #450a0a 85%, #1c070a 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-50">
-          <rect x="0" y="470" width="1200" height="130" fill="#450a0a"/>
-          <rect x="0" y="460" width="1200" height="16" fill="#be123c"/>
-          <g><rect x="130" y="360" width="26" height="105" fill="#881337"/><rect x="85" y="305" width="116" height="60" fill="#e11d48"/><rect x="115" y="325" width="16" height="16" fill="#fde047"/></g>
-          <g><rect x="960" y="340" width="30" height="125" fill="#115e59"/><rect x="910" y="280" width="130" height="66" fill="#0d9488"/><rect x="955" y="300" width="18" height="18" fill="#fef08a"/></g>
-        </svg>`
+        build() {
+          const farCliffs = BiomeThemes.makeScrollLayer(`
+            <path d="M0 470 L0 360 L160 360 L160 310 L310 310 L310 390 L520 390 L520 330 L710 330 L710 400 L930 400 L930 315 L1090 315 L1090 385 L1200 385 L1200 600 L0 600 Z" fill="#3b0712"/>`, 26, 0.55);
+          const forest = BiomeThemes.makeScrollLayer(`
+            <rect x="0" y="470" width="1200" height="130" fill="#450a0a"/>
+            <rect x="0" y="458" width="1200" height="16" fill="#be123c"/>
+            <g><rect x="130" y="355" width="28" height="110" fill="#881337"/><rect x="82" y="298" width="124" height="62" fill="#e11d48"/><rect x="115" y="320" width="18" height="18" fill="#fde047"/></g>
+            <g><rect x="540" y="365" width="26" height="100" fill="#115e59"/><rect x="496" y="310" width="116" height="60" fill="#0d9488"/><rect x="538" y="330" width="16" height="16" fill="#fef08a"/></g>
+            <g><rect x="945" y="340" width="30" height="125" fill="#881337"/><rect x="895" y="280" width="132" height="66" fill="#be123c"/><rect x="945" y="302" width="18" height="18" fill="#fde047"/></g>`, 12, 0.62);
+          const embers = BiomeThemes.makeRisingParticles(['#fde047', '#fb923c', '#f43f5e'], 20, 'square', -95);
+          return farCliffs + forest + embers;
+        }
       },
+
+      /* === Lv.3 ネザー要塞：奥へ進む 3D要塞回廊ゲート前進 === */
       l3_fortress: {
-        bg: 'linear-gradient(180deg, #1a0510 0%, #3b0a1a 46%, #260612 85%, #120208 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-55">
-          <g fill="#4c0519"><rect x="70" y="180" width="90" height="420"/><rect x="1040" y="180" width="90" height="420"/><rect x="0" y="445" width="1200" height="155"/><rect x="260" y="250" width="70" height="200"/><rect x="870" y="250" width="70" height="200"/></g>
-          <g fill="#fb923c" opacity="0.8"><rect x="105" y="240" width="20" height="28"/><rect x="1075" y="240" width="20" height="28"/><rect x="285" y="300" width="18" height="24"/><rect x="895" y="300" width="18" height="24"/></g>
-        </svg>`
+        bg: 'radial-gradient(circle at 50% 48%, #4c0519 0%, #260612 52%, #100208 100%)',
+        build() {
+          const gates = BiomeThemes.makeDepthTunnel(`
+            <path d="M0,0 H1000 V700 H0 Z M210,120 H790 V600 H210 Z" fill-rule="evenodd" fill="#2e0613" stroke="#881337" stroke-width="10"/>
+            <rect x="210" y="120" width="46" height="480" fill="#4c0519"/>
+            <rect x="744" y="120" width="46" height="480" fill="#4c0519"/>
+            <rect x="220" y="260" width="24" height="32" fill="#fb923c"/><rect x="224" y="264" width="16" height="16" fill="#fef08a"/>
+            <rect x="756" y="260" width="24" height="32" fill="#fb923c"/><rect x="760" y="264" width="16" height="16" fill="#fef08a"/>`, 6, 6.0);
+          const blaze = BiomeThemes.makeWarpParticles(['#fb923c', '#fde047', '#f43f5e'], 22, 2.9);
+          return gates + blaze;
+        }
       },
+
+      /* === Lv.4 エンド：奥へ進む 3Dエンド空間ワープ＆黒曜石柱前進 === */
       l4_end: {
-        bg: 'radial-gradient(circle at 50% 25%, rgba(168, 85, 247, 0.34), transparent 52%), linear-gradient(180deg, #090314 0%, #1e0a36 55%, #120621 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-55">
-          <g fill="#e9d5ff" opacity="0.65"><rect x="140" y="65" width="6" height="6"/><rect x="380" y="110" width="5" height="5"/><rect x="820" y="80" width="6" height="6"/><rect x="1030" y="130" width="7" height="7"/></g>
-          <g fill="#090512"><rect x="110" y="210" width="70" height="390"/><rect x="310" y="270" width="62" height="330"/><rect x="830" y="250" width="66" height="350"/><rect x="1020" y="190" width="74" height="410"/></g>
-          <g fill="#f0abfc"><rect x="133" y="178" width="24" height="24"/><rect x="331" y="240" width="20" height="20"/><rect x="852" y="220" width="22" height="22"/><rect x="1045" y="158" width="24" height="24"/></g>
-          <rect x="0" y="490" width="1200" height="110" fill="#d9f99d" opacity="0.22"/>
-        </svg>`
+        bg: 'radial-gradient(circle at 50% 46%, rgba(168, 85, 247, 0.42) 0%, #1e0a36 46%, #090314 100%)',
+        build() {
+          const pillars = BiomeThemes.makeDepthTunnel(`
+            <rect x="120" y="120" width="76" height="580" fill="#090512" stroke="#9333ea" stroke-width="5"/>
+            <rect x="140" y="84" width="36" height="36" fill="#f0abfc"/>
+            <rect x="804" y="120" width="76" height="580" fill="#090512" stroke="#9333ea" stroke-width="5"/>
+            <rect x="824" y="84" width="36" height="36" fill="#f0abfc"/>
+            <rect x="180" y="610" width="640" height="22" fill="#d9f99d" opacity="0.35"/>`, 6, 5.6);
+          const warpStars = BiomeThemes.makeWarpParticles(['#f0abfc', '#c084fc', '#ffffff', '#e9d5ff'], 30, 2.4);
+          return pillars + warpStars;
+        }
       },
+
+      /* === Lv.4 ディープダーク：奥へ進む 3D古代都市＆スカルク共鳴前進 === */
       l4_deepdark: {
-        bg: 'radial-gradient(circle at 50% 35%, rgba(20, 184, 166, 0.25), transparent 55%), linear-gradient(180deg, #020810 0%, #041d26 52%, #020a12 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-55">
-          <rect x="0" y="465" width="1200" height="135" fill="#042f2e"/>
-          <g fill="#2dd4bf" opacity="0.85"><rect x="120" y="485" width="18" height="18"/><rect x="260" y="510" width="14" height="14"/><rect x="440" y="480" width="16" height="16"/><rect x="740" y="495" width="20" height="20"/><rect x="980" y="475" width="18" height="18"/></g>
-          <g fill="#5eead4" opacity="0.45"><circle cx="200" cy="240" r="5"/><circle cx="520" cy="180" r="6"/><circle cx="880" cy="210" r="5"/><circle cx="1050" cy="300" r="4"/></g>
-          <rect x="470" y="250" width="260" height="215" fill="none" stroke="#14b8a6" stroke-width="10" opacity="0.35"/>
-        </svg>`
+        bg: 'radial-gradient(circle at 50% 46%, rgba(20, 184, 166, 0.34) 0%, #041d26 48%, #020810 100%)',
+        build() {
+          const gates = BiomeThemes.makeDepthTunnel(`
+            <rect x="170" y="105" width="660" height="495" fill="none" stroke="#14b8a6" stroke-width="14" opacity="0.82"/>
+            <rect x="200" y="135" width="600" height="435" fill="none" stroke="#5eead4" stroke-width="4" opacity="0.65"/>
+            <rect x="170" y="575" width="660" height="32" fill="#042f2e"/>
+            <rect x="240" y="582" width="26" height="18" fill="#2dd4bf"/><rect x="734" y="582" width="26" height="18" fill="#2dd4bf"/>`, 6, 6.4);
+          const sculk = BiomeThemes.makeWarpParticles(['#2dd4bf', '#5eead4', '#06b6d4', '#ccfbf1'], 26, 3.0);
+          return gates + sculk;
+        }
       },
+
+      /* === Lv.4 鍾乳洞：奥へ進む 3D暗黒鍾乳洞＆ウィザー閃光前進 === */
       l4_dripstone: {
-        bg: 'radial-gradient(circle at 50% 20%, rgba(225, 29, 72, 0.28), transparent 50%), linear-gradient(180deg, #0c090a 0%, #291815 48%, #180c0d 100%)',
-        svg: `<svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice" class="w-full h-full opacity-55">
-          <g fill="#57534e"><polygon points="80,0 130,0 105,190"/><polygon points="260,0 320,0 290,150"/><polygon points="550,0 620,0 585,170"/><polygon points="880,0 940,0 910,200"/><polygon points="1070,0 1130,0 1100,145"/></g>
-          <g fill="#44403c"><polygon points="130,600 200,600 165,390"/><polygon points="410,600 470,600 440,440"/><polygon points="760,600 830,600 795,410"/><polygon points="1010,600 1090,600 1050,380"/></g>
-          <g fill="#38bdf8" opacity="0.5"><rect x="102" y="220" width="6" height="16"/><rect x="907" y="230" width="6" height="16"/></g>
-        </svg>`
+        bg: 'radial-gradient(circle at 50% 48%, rgba(225, 29, 72, 0.35) 0%, #291815 48%, #0c090a 100%)',
+        build() {
+          const caves = BiomeThemes.makeDepthTunnel(`
+            <path d="M0,0 H1000 V700 H0 Z M180,120 H820 V580 H180 Z" fill-rule="evenodd" fill="#1c1412" stroke="#57534e" stroke-width="8"/>
+            <polygon points="210,120 270,120 240,260" fill="#57534e"/><polygon points="460,120 540,120 500,240" fill="#44403c"/><polygon points="730,120 790,120 760,265" fill="#57534e"/>
+            <polygon points="230,580 300,580 265,440" fill="#44403c"/><polygon points="690,580 765,580 728,430" fill="#57534e"/>`, 6, 5.4);
+          const witherParticles = BiomeThemes.makeWarpParticles(['#f43f5e', '#fb7185', '#38bdf8', '#e2e8f0'], 28, 2.5);
+          return caves + witherParticles;
+        }
       },
+
       apply(key = 'lobby') {
+        this.currentKey = key;
         const theme = this[key] || this.lobby;
         const layer = document.getElementById('biome-bg-layer');
         if (!layer) return;
         layer.style.background = theme.bg;
-        layer.innerHTML = theme.svg;
+        layer.innerHTML = typeof theme.build === 'function' ? theme.build() : (theme.svg || '');
+        layer.classList.toggle('biome-motion-off', !this.motionEnabled);
       }
     };
 
@@ -969,13 +1314,25 @@
       writing:     { name: '書き取り',     icon: '✍️', color: 'bg-rose-700 border-rose-300' }
     };
 
+    const MAX_PLAYER_LEVEL = 999;
+
     const RANKS = [
-      { name: '木の剣の見習い',     minXp: 0,    icon: '🪵', color: 'text-amber-300' },
-      { name: '石のツルハシ研究員', minXp: 200,  icon: '🪨', color: 'text-slate-200' },
-      { name: '鉄の賢者',           minXp: 550,  icon: '⛓️', color: 'text-sky-200' },
-      { name: '黄金の魔導士',       minXp: 1100, icon: '🥇', color: 'text-yellow-300' },
-      { name: 'ダイヤの大賢者',     minXp: 2000, icon: '💎', color: 'text-cyan-300' },
-      { name: 'ネザライト歴史王',   minXp: 3500, icon: '👑', color: 'text-fuchsia-300' }
+      { name: '木の剣の見習い',       minLv: 1,   icon: '🪵', color: 'text-amber-300',   ring: 'border-amber-400/70' },
+      { name: '石のツルハシ研究員',   minLv: 10,  icon: '🪨', color: 'text-slate-200',   ring: 'border-slate-300' },
+      { name: '鉄の賢者',             minLv: 20,  icon: '⛓️', color: 'text-sky-200',     ring: 'border-sky-300' },
+      { name: '赤銅の探求者',         minLv: 35,  icon: '🥉', color: 'text-orange-300',  ring: 'border-orange-400' },
+      { name: '黄金の魔導士',         minLv: 50,  icon: '🥇', color: 'text-yellow-300',  ring: 'border-yellow-300 shadow-[0_0_12px_rgba(253,224,71,0.5)]' },
+      { name: 'エメラルド学者',       minLv: 75,  icon: '💚', color: 'text-emerald-300', ring: 'border-emerald-300 shadow-[0_0_14px_rgba(52,211,153,0.55)]' },
+      { name: 'ダイヤの大賢者',       minLv: 100, icon: '💎', color: 'text-cyan-300',    ring: 'border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.65)]' },
+      { name: 'アメジスト魔導王',     minLv: 150, icon: '🔮', color: 'text-purple-300',  ring: 'border-purple-300 shadow-[0_0_16px_rgba(192,132,252,0.65)]' },
+      { name: 'ネザライト歴史王',     minLv: 200, icon: '⚔️', color: 'text-fuchsia-300', ring: 'border-fuchsia-400 shadow-[0_0_18px_rgba(232,121,249,0.7)]' },
+      { name: 'エンドの時空騎士',     minLv: 300, icon: '🐉', color: 'text-violet-300',  ring: 'border-violet-300 shadow-[0_0_18px_rgba(167,139,250,0.75)]' },
+      { name: '深淵の叡智マスター',   minLv: 400, icon: '👁️', color: 'text-teal-300',    ring: 'border-teal-300 shadow-[0_0_18px_rgba(45,212,191,0.75)]' },
+      { name: 'ネザースター大帝',     minLv: 500, icon: '🌟', color: 'text-amber-200',   ring: 'border-amber-300 shadow-[0_0_20px_rgba(251,191,36,0.85)]' },
+      { name: '銀河の歴史賢神',       minLv: 600, icon: '☄️', color: 'text-sky-300',     ring: 'border-sky-300 shadow-[0_0_20px_rgba(56,189,248,0.85)]' },
+      { name: '七星グランドマスター', minLv: 777, icon: '🌈', color: 'text-pink-300',    ring: 'border-pink-300 shadow-[0_0_22px_rgba(244,114,182,0.85)]' },
+      { name: '永劫の時空覇王',       minLv: 900, icon: '🔥', color: 'text-rose-300',    ring: 'border-rose-400 shadow-[0_0_24px_rgba(251,113,133,0.9)]' },
+      { name: '創世の歴史神【MAX】',  minLv: 999, icon: '👑', color: 'text-yellow-200',  ring: 'avatar-aura-legend border-yellow-300' }
     ];
 
     const GENRES = [{"id": "jomon", "name": "縄文時代", "shortName": "縄文", "icon": "🏺", "status": "planned", "era": "ancient", "color": "border-amber-600 bg-amber-950/60 text-amber-200", "desc": "狩猟・採集と縄文土器・三内丸山遺跡（アップデート予定）"}, {"id": "yayoi", "name": "弥生時代", "shortName": "弥生", "icon": "🌾", "status": "planned", "era": "ancient", "color": "border-lime-500 bg-lime-950/60 text-lime-200", "desc": "稲作の伝来・邪馬台国と卑弥呼・吉野ヶ里遺跡（アップデート予定）"}, {"id": "kofun_asuka", "name": "古墳・飛鳥時代", "shortName": "古墳飛鳥", "icon": "⛩️", "status": "planned", "era": "ancient", "color": "border-teal-500 bg-teal-950/60 text-teal-200", "desc": "前方後円墳・聖徳太子・大化の改新・法隆寺"}, {"id": "nara_heian", "name": "奈良・平安時代", "shortName": "奈良平安", "icon": "🏯", "status": "planned", "era": "ancient", "color": "border-purple-400 bg-purple-950/60 text-purple-200", "desc": "平城京・東大寺・摂関政治・国風文化"}, {"id": "kamakura", "name": "鎌倉時代", "shortName": "鎌倉", "icon": "⚔️", "status": "planned", "era": "ancient", "color": "border-emerald-500 bg-emerald-950/60 text-emerald-200", "desc": "源頼朝・御成敗式目・元寇・鎌倉文化"}, {"id": "muromachi", "name": "室町時代", "shortName": "室町", "icon": "🏮", "status": "planned", "era": "ancient", "color": "border-yellow-500 bg-yellow-950/60 text-yellow-200", "desc": "足利義満・金閣と銀閣・応仁の乱・土一揆"}, {"id": "azuchi_edo", "name": "安土桃山・江戸時代", "shortName": "安土江戸", "icon": "🗡️", "status": "planned", "era": "ancient", "color": "border-orange-400 bg-orange-950/60 text-orange-200", "desc": "信長・秀吉・家康・三大改革・ペリー来航〜大政奉還"}, {"id": "meiji", "name": "明治時代", "shortName": "明治", "icon": "🚂", "status": "active", "era": "modern", "color": "border-rose-400 bg-rose-950/60 text-rose-200", "desc": "明治維新・文明開化・大日本帝国憲法・日清＆日露戦争"}, {"id": "taisho", "name": "大正時代", "shortName": "大正", "icon": "🎩", "status": "active", "era": "modern", "color": "border-fuchsia-400 bg-fuchsia-950/60 text-fuchsia-200", "desc": "第一次世界大戦・米騒動・大正デモクラシー・普通選挙法"}, {"id": "showa_prewar", "name": "昭和（戦前・戦中）", "shortName": "昭和戦前", "icon": "📻", "status": "active", "era": "modern", "color": "border-red-400 bg-red-950/60 text-red-200", "desc": "世界恐慌・満州事変・日中戦争・太平洋戦争・終戦"}, {"id": "postwar", "name": "戦後の日本", "shortName": "戦後日本", "icon": "🕊️", "status": "next_update", "era": "modern", "color": "border-sky-400 bg-sky-950/60 text-sky-200", "desc": "日本国憲法・戦後改革・高度経済成長・現代（次回アップデート予定！）"}];
@@ -4130,12 +4487,63 @@
         return this.profiles.find(p => p.id === this.currentProfileId) || this.profiles[0];
       },
 
-      getRank(xp) {
+      getXpForLevel(lv) {
+        const clamped = Math.max(1, Math.min(MAX_PLAYER_LEVEL, Math.floor(Number(lv) || 1)));
+        if (clamped <= 1) return 0;
+        const d = clamped - 1;
+        return Math.round(90 * d + 2.4 * d * d);
+      },
+
+      getLevelFromXp(xp) {
+        const val = Math.max(0, Math.floor(Number(xp) || 0));
+        let lo = 1;
+        let hi = MAX_PLAYER_LEVEL;
+        while (lo < hi) {
+          const mid = (lo + hi + 1) >> 1;
+          if (this.getXpForLevel(mid) <= val) lo = mid;
+          else hi = mid - 1;
+        }
+        return lo;
+      },
+
+      getRankByLevel(level) {
         let cur = RANKS[0];
         for (const r of RANKS) {
-          if (xp >= r.minXp) cur = r;
+          if (level >= r.minLv) cur = r;
         }
         return cur;
+      },
+
+      getRank(xp) {
+        return this.getRankByLevel(this.getLevelFromXp(xp));
+      },
+
+      getLevelInfo(xp) {
+        const safeXp = Math.max(0, Math.floor(Number(xp) || 0));
+        const level = this.getLevelFromXp(safeXp);
+        const isMax = level >= MAX_PLAYER_LEVEL;
+        const curLevelXp = this.getXpForLevel(level);
+        const nextLevelXp = isMax ? curLevelXp : this.getXpForLevel(level + 1);
+        const xpIntoLevel = safeXp - curLevelXp;
+        const xpNeededForNext = Math.max(1, nextLevelXp - curLevelXp);
+        const remainXp = isMax ? 0 : Math.max(0, nextLevelXp - safeXp);
+        const progressPct = isMax ? 100 : Math.min(100, Math.round((xpIntoLevel / xpNeededForNext) * 100));
+        const rank = this.getRankByLevel(level);
+        const nextRank = RANKS.find(r => r.minLv > level) || null;
+        return {
+          xp: safeXp,
+          level,
+          maxLevel: MAX_PLAYER_LEVEL,
+          isMax,
+          curLevelXp,
+          nextLevelXp,
+          xpIntoLevel,
+          xpNeededForNext,
+          remainXp,
+          progressPct,
+          rank,
+          nextRank
+        };
       },
 
       unlockTitle(prof, titleId) {
@@ -7574,6 +7982,7 @@
         let gainedXp = 0;
         let gainedPts = 0;
         let bossNote = '';
+        const prevLvBeforeQ = Store.getLevelInfo(prof.xp);
 
         if (isCorrect) {
           prof.totalCorrect = (prof.totalCorrect || 0) + 1;
@@ -7783,6 +8192,18 @@
         prof.accuracyRate = prof.totalAnswered > 0
           ? Math.round((prof.totalCorrect / prof.totalAnswered) * 1000) / 10
           : 0;
+        const afterLvQ = Store.getLevelInfo(prof.xp);
+        const leveledUpQ = afterLvQ.level > prevLvBeforeQ.level;
+        const rankPromotedQ = leveledUpQ && afterLvQ.rank.name !== prevLvBeforeQ.rank.name;
+        if (leveledUpQ) {
+          SoundManager.playSE('levelUp');
+          UI.toast(
+            rankPromotedQ
+              ? `🎊 LEVEL UP!! Lv.${prevLvBeforeQ.level} → Lv.${afterLvQ.level}！階級昇格【${afterLvQ.rank.icon} ${afterLvQ.rank.name}】！！`
+              : `⬆️ LEVEL UP!! Lv.${prevLvBeforeQ.level} → Lv.${afterLvQ.level} / 999！`,
+            'gold'
+          );
+        }
         Store.saveProfiles(prof ? prof.id : null);
         App.updateHeader();
 
@@ -7805,6 +8226,12 @@
           fb.classList.remove('hidden');
           fb.innerHTML = `
             <div class="magic-card p-5 sm:p-6 border-2 ${isCorrect ? 'border-emerald-400 bg-emerald-950/60' : 'border-rose-400 bg-rose-950/60'} flex flex-col gap-4">
+              ${leveledUpQ ? `
+                <div class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-600/80 via-yellow-500/80 to-emerald-500/80 border-2 border-yellow-200 text-slate-950 font-pixel text-sm sm:text-base flex items-center justify-between gap-2 flex-wrap shadow-lg">
+                  <span>⬆️ LEVEL UP!! Lv.${prevLvBeforeQ.level} → Lv.${afterLvQ.level} / ${MAX_PLAYER_LEVEL}</span>
+                  ${rankPromotedQ ? `<span class="px-2 py-0.5 rounded-lg bg-slate-950 text-yellow-300 text-xs">✨ 新階級「${afterLvQ.rank.icon} ${afterLvQ.rank.name}」昇格！</span>` : `<span class="text-xs font-bold">次Lvまであと ${afterLvQ.remainXp.toLocaleString()} XP</span>`}
+                </div>
+              ` : ''}
               <div class="flex items-center justify-between flex-wrap gap-2">
                 <div class="font-pixel text-2xl sm:text-3xl ${isCorrect ? 'text-emerald-300' : 'text-rose-300'}">
                   ${isCorrect ? '⭕ 大正解！！' : `❌ ざんねん…${customReason ? `（${customReason}）` : ''}`}
@@ -8099,9 +8526,20 @@
         SoundManager.playSE('treasure');
         const prof = Store.getCurrentProfile();
         const stage = STAGES[this.stageIndex] || STAGES[9];
+        const prevLvBoss = Store.getLevelInfo(prof.xp);
         const bonusXp = 350;
         prof.xp += bonusXp;
         this.sessionXp += bonusXp;
+        const afterLvBoss = Store.getLevelInfo(prof.xp);
+        if (afterLvBoss.level > prevLvBoss.level) {
+          const promoted = afterLvBoss.rank.name !== prevLvBoss.rank.name;
+          setTimeout(() => UI.toast(
+            promoted
+              ? `👑 ボス撃破ボーナスで昇格！Lv.${prevLvBoss.level} → Lv.${afterLvBoss.level}【${afterLvBoss.rank.icon} ${afterLvBoss.rank.name}】！！`
+              : `⬆️ ボス撃破ボーナスで LEVEL UP!! Lv.${prevLvBoss.level} → Lv.${afterLvBoss.level} / 999！`,
+            'gold'
+          ), 450);
+        }
 
         // 4レベル連続クエスト完走回数を +1 カウント！（100回でミュージックルーム解放！）
         let justUnlockedMusicRoom = false;
@@ -8933,18 +9371,20 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
 
               <div class="flex flex-col gap-2.5">
                 ${Store.profiles.map(p => {
-                  const rank = Store.getRank(p.xp);
+                  const lvInfo = Store.getLevelInfo(p.xp);
+                  const rank = lvInfo.rank;
                   const dTitles = Store.getDisplayTitles(p).length;
                   const qc = Number(p.questCount) || 0;
                   return `
                     <div class="p-3.5 rounded-xl bg-slate-900/90 border border-indigo-400/50 flex flex-col gap-2.5">
                       <div class="flex items-center gap-3">
-                        <div class="w-12 h-12 rounded-xl overflow-hidden border-2 border-amber-300 shrink-0">${Sprites[p.sprite]()}</div>
+                        <div class="w-12 h-12 rounded-xl overflow-hidden border-2 ${rank.ring} shrink-0">${Sprites[p.sprite]()}</div>
                         <div class="min-w-0 flex-1">
                           <div class="flex items-center gap-2 flex-wrap">
                             <span class="font-pixel text-base text-amber-300">${this.escapeHtml(p.name)}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-400/70 font-pixel text-[11px] text-emerald-300">Lv.${lvInfo.level}/999</span>
                             <span class="text-xs font-bold ${rank.color}">${rank.icon} ${rank.name}</span>
-                            <span class="font-pixel text-xs text-emerald-300">${p.xp} XP</span>
+                            <span class="font-pixel text-xs text-emerald-300">${p.xp.toLocaleString()} XP</span>
                           </div>
                           <div class="text-[11px] text-slate-300 mt-0.5">
                             称号 ${dTitles}種 ／ 秘宝 ${(p.treasures || []).length}種 ／ 完走 ${qc}回 ／ 正解 ${p.totalCorrect}/${p.totalAnswered}問
@@ -9404,6 +9844,7 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
 
       init() {
         Store.init();
+        BiomeThemes.init();
         SoundManager.initCustomBgmStore();
         HandwritingGrader.init();
         CloudSync.init();
@@ -9441,12 +9882,13 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
           return;
         }
         const p = Store.getCurrentProfile();
-        const rank = Store.getRank(p.xp);
+        const lvInfo = Store.getLevelInfo(p.xp);
         chip.classList.remove('hidden');
         chip.innerHTML = `
-          <span class="w-6 h-6 rounded-md overflow-hidden border border-amber-300 inline-block">${Sprites[p.sprite]()}</span>
+          <span class="w-6 h-6 rounded-md overflow-hidden border ${lvInfo.rank.ring} inline-block">${Sprites[p.sprite]()}</span>
           <span class="text-amber-300 font-pixel">${p.name}</span>
-          <span class="text-indigo-200">${rank.icon} ${p.xp} XP</span>
+          <span class="px-1.5 py-0.5 rounded bg-emerald-900/90 border border-emerald-400/60 text-emerald-200 font-pixel text-[11px]">Lv.${lvInfo.level}</span>
+          <span class="text-indigo-200 hidden lg:inline">${lvInfo.rank.icon} ${p.xp.toLocaleString()} XP</span>
         `;
       },
 
@@ -9479,18 +9921,27 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
               </h2>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                 ${Store.profiles.map(p => {
-                  const rank = Store.getRank(p.xp);
+                  const lvInfo = Store.getLevelInfo(p.xp);
+                  const rank = lvInfo.rank;
                   const acc = p.totalAnswered > 0 ? (Math.round((p.totalCorrect / p.totalAnswered) * 1000) / 10).toFixed(1) : '0.0';
                   return `
                     <button onclick="App.selectProfile('${p.id}')"
-                      class="group magic-card p-3.5 flex flex-col items-center gap-2.5 border-indigo-400/60 hover:border-amber-300 hover:-translate-y-1 transition-all text-center">
-                      <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-3 border-indigo-300 group-hover:border-amber-300 shadow-lg">
-                        ${Sprites[p.sprite]()}
+                      class="group magic-card p-3.5 flex flex-col items-center gap-2 border-indigo-400/60 hover:border-amber-300 hover:-translate-y-1 transition-all text-center">
+                      <div class="relative">
+                        <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-3 ${rank.ring} group-hover:border-amber-300 shadow-lg">
+                          ${Sprites[p.sprite]()}
+                        </div>
+                        <span class="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-lg bg-slate-950/95 border border-emerald-400 font-pixel text-xs text-emerald-300 shadow">
+                          Lv.${lvInfo.level}
+                        </span>
                       </div>
-                      <div class="font-pixel text-lg sm:text-xl text-amber-300">${p.name}</div>
+                      <div class="font-pixel text-lg sm:text-xl text-amber-300 mt-1">${p.name}</div>
                       <div class="text-[11px] font-bold ${rank.color}">${rank.icon} ${rank.name}</div>
                       <div class="w-full bg-slate-950/80 rounded-xl px-2 py-1.5 text-[11px] text-slate-200 flex flex-col gap-0.5">
-                        <div>経験値：<span class="text-emerald-300 font-bold">${p.xp} XP</span></div>
+                        <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden mb-1">
+                          <div class="h-full bg-gradient-to-r from-emerald-400 to-amber-300" style="width:${lvInfo.progressPct}%"></div>
+                        </div>
+                        <div>経験値：<span class="text-emerald-300 font-bold">${p.xp.toLocaleString()} XP</span></div>
                         <div>出題：<span class="text-white font-bold">${p.totalAnswered}</span> ／ 正解：<span class="text-amber-300 font-bold">${p.totalCorrect}</span></div>
                         <div>正解率：<span class="text-sky-300 font-bold">${acc}%</span></div>
                       </div>
@@ -9512,6 +9963,9 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
                   🔄 最新データを同期
                 </button>
               ` : ''}
+              <button onclick="App.openIpadIconGuideModal()" class="voxel-btn btn-gold px-4 py-3 text-xs sm:text-sm font-pixel">
+                📱 iPadアイコン設定
+              </button>
               <button onclick="ParentAdmin.openAuthModal()" class="voxel-btn btn-stone px-5 py-3 text-xs sm:text-sm font-pixel">
                 🔒 親用チェック＆編集
               </button>
@@ -9594,8 +10048,71 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
               </div>
             </div>
 
+            <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-indigo-400/60 flex items-center justify-between gap-3">
+              <div>
+                <div class="font-pixel text-sm text-indigo-200">🌌 背景アニメーション（スライド＆3D前進）</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">ステージの背景を右→左スライドや奥へ進む動きで演出します</div>
+              </div>
+              <button id="btn-bg-motion-toggle" type="button" onclick="App.toggleBgMotion()"
+                class="px-3.5 py-2 rounded-xl font-pixel text-xs font-bold border transition shrink-0 ${
+                  BiomeThemes.motionEnabled
+                    ? 'bg-emerald-500 text-emerald-950 border-emerald-200'
+                    : 'bg-slate-800 text-slate-300 border-slate-600'
+                }">
+                ${BiomeThemes.motionEnabled ? '✨ ON' : '⏸ OFF'}
+              </button>
+            </div>
+
             <div class="text-xs text-slate-300 text-center">
               ※設定はこの端末に自動保存され、次回起動時も引き継がれます。
+            </div>
+          </div>
+        `);
+      },
+
+      toggleBgMotion() {
+        SoundManager.playSE('select');
+        BiomeThemes.setMotionEnabled(!BiomeThemes.motionEnabled);
+        const btn = document.getElementById('btn-bg-motion-toggle');
+        if (btn) {
+          btn.className = `px-3.5 py-2 rounded-xl font-pixel text-xs font-bold border transition shrink-0 ${
+            BiomeThemes.motionEnabled
+              ? 'bg-emerald-500 text-emerald-950 border-emerald-200'
+              : 'bg-slate-800 text-slate-300 border-slate-600'
+          }`;
+          btn.textContent = BiomeThemes.motionEnabled ? '✨ ON' : '⏸ OFF';
+        }
+        UI.toast(BiomeThemes.motionEnabled ? '🌌 背景アニメーションをONにしました！' : '⏸ 背景アニメーションを停止しました', 'info');
+      },
+
+      openIpadIconGuideModal() {
+        SoundManager.playSE('click');
+        UI.openModal('📱 iPad・iPhone ホーム画面アイコン設定ガイド', `
+          <div class="flex flex-col gap-4 font-ud text-xs sm:text-sm">
+            <div class="p-4 rounded-2xl bg-indigo-950/85 border border-amber-400/70 flex items-center gap-4">
+              <div class="w-20 h-20 rounded-[22%] overflow-hidden border-2 border-amber-300 shadow-xl shrink-0 bg-slate-900 flex items-center justify-center">
+                <img src="./apple-touch-icon.png" alt="歴史クエスト アイコン" class="w-full h-full object-cover"
+                  onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                <div style="display:none" class="w-full h-full flex-col items-center justify-center bg-indigo-900 text-amber-300 text-2xl">⛏️</div>
+              </div>
+              <div class="flex-1">
+                <div class="font-pixel text-base text-amber-300">歴史クエスト 専用アプリアイコン</div>
+                <p class="text-xs text-indigo-100 mt-1 leading-relaxed">
+                  GitHubリポジトリに <code>index.html</code> と同じフォルダへ <code>apple-touch-icon.png</code> を置いておくと、iPadのホーム画面に専用アイコンで追加できます！
+                </p>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-900/90 border border-sky-400/60 flex flex-col gap-2.5">
+              <div class="font-pixel text-sm text-sky-300">✨ iPadでの追加手順（3ステップ）</div>
+              <ol class="list-decimal list-inside flex flex-col gap-2 text-xs sm:text-sm text-slate-100 leading-relaxed">
+                <li><strong>Safari</strong> でこの歴史クエストのURLを開きます（※Chromeではなく <strong>Safari</strong> を使用してください）。</li>
+                <li>画面右上（または下部）の <strong>共有ボタン（□から↑が出ているマーク）</strong> をタップします。</li>
+                <li>メニューから <strong>「ホーム画面に追加」</strong> → 右上の <strong>「追加」</strong> をタップすれば完了！</li>
+              </ol>
+              <div class="text-[11px] text-amber-200 bg-black/40 rounded-xl p-2.5 border border-amber-400/40">
+                💡 ホーム画面のアイコンから起動すると、アドレスバーが消えて<strong>全画面の本格ゲームアプリ</strong>として遊べます！
+              </div>
             </div>
           </div>
         `);
@@ -9783,11 +10300,10 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
         this.currentView = 'lobby';
         BiomeThemes.apply('lobby');
         const p = Store.getCurrentProfile();
-        const rank = Store.getRank(p.xp);
-        const nextRank = RANKS.find(r => r.minXp > p.xp);
-        const progressPct = nextRank
-          ? Math.min(100, Math.round(((p.xp - rank.minXp) / (nextRank.minXp - rank.minXp)) * 100))
-          : 100;
+        const lvInfo = Store.getLevelInfo(p.xp);
+        const rank = lvInfo.rank;
+        const nextRank = lvInfo.nextRank;
+        const progressPct = lvInfo.progressPct;
         const acc = p.totalAnswered > 0 ? (Math.round((p.totalCorrect / p.totalAnswered) * 1000) / 10).toFixed(1) : '0.0';
         const pendingReports = Store.getPendingReportsCount();
         const unlockedCnt = Store.getUnlockedStageCount(p);
@@ -9820,14 +10336,22 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
               </div>
             ` : ''}
 
-            <!-- プレイヤーカード -->
+            <!-- プレイヤーカード（Lv.1〜999 ＆ 16段階進化クラス対応） -->
             <div class="magic-card p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4 border-amber-400/60">
-              <div class="w-20 h-20 rounded-2xl overflow-hidden border-3 border-amber-300 shrink-0 shadow-lg animate-float">
-                ${Sprites[p.sprite]()}
+              <div class="relative shrink-0">
+                <div class="w-20 h-20 rounded-2xl overflow-hidden border-3 ${rank.ring} shadow-lg animate-float">
+                  ${Sprites[p.sprite]()}
+                </div>
+                <span class="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-lg bg-slate-950/95 border border-emerald-400 font-pixel text-xs text-emerald-300 shadow">
+                  Lv.${lvInfo.level}
+                </span>
               </div>
               <div class="flex-1 w-full text-center sm:text-left">
                 <div class="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
                   <span class="font-pixel text-xl sm:text-2xl text-amber-300">${p.name}</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400 font-pixel text-xs text-emerald-300">
+                    Lv.${lvInfo.level} <span class="text-[10px] text-emerald-200/80">/ ${MAX_PLAYER_LEVEL}</span>
+                  </span>
                   <span class="px-2.5 py-0.5 rounded-full bg-indigo-900 border border-indigo-400 text-xs font-bold ${rank.color}">
                     ${rank.icon} ${rank.name}
                   </span>
@@ -9836,12 +10360,17 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
 
                 <div class="mt-2.5 flex items-center gap-2">
                   <div class="flex-1 h-3 bg-slate-950 rounded-full overflow-hidden border border-indigo-500/50">
-                    <div class="h-full bg-gradient-to-r from-emerald-400 to-amber-300 transition-all" style="width:${progressPct}%"></div>
+                    <div class="h-full bg-gradient-to-r from-emerald-400 via-sky-400 to-amber-300 transition-all" style="width:${progressPct}%"></div>
                   </div>
-                  <span class="text-xs font-pixel text-emerald-300 shrink-0">${p.xp} XP</span>
+                  <span class="text-xs font-pixel text-emerald-300 shrink-0">${p.xp.toLocaleString()} XP</span>
                 </div>
                 <div class="text-[11px] text-indigo-200 mt-1 flex items-center justify-center sm:justify-between flex-wrap gap-2">
-                  <span>${nextRank ? `次の階級「${nextRank.name}」まであと ${nextRank.minXp - p.xp} XP` : '👑 最高ランク達成！'}</span>
+                  <span>
+                    ${lvInfo.isMax
+                      ? '👑 MAX Lv.999 完全到達！伝説の創世神！！'
+                      : `次のLv.${lvInfo.level + 1}まであと <strong class="text-emerald-300">${lvInfo.remainXp.toLocaleString()} XP</strong>${nextRank ? `（次階級「${nextRank.icon}${nextRank.name}」Lv.${nextRank.minLv}）` : ''}`
+                    }
+                  </span>
                   <span>完走 <strong class="text-amber-300">${questCnt}</strong>回｜正解率 ${acc}%｜称号 ${Store.getDisplayTitles(p).length}/${TITLES.length}｜秘宝 ${p.treasures.length}/${TREASURES.length}</span>
                 </div>
               </div>
@@ -10127,7 +10656,8 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
               </div>
               <div class="flex flex-col gap-2">
                 ${sorted.map((p, idx) => {
-                  const rank = Store.getRank(p.xp);
+                  const lvInfo = Store.getLevelInfo(p.xp);
+                  const rank = lvInfo.rank;
                   const acc = p.totalAnswered > 0 ? (Math.round((p.totalCorrect / p.totalAnswered) * 1000) / 10).toFixed(1) : '0.0';
                   const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '🎖️';
                   const isSel = p.id === activeP.id;
@@ -10135,10 +10665,11 @@ jomon（縄文）, yayoi（弥生）, kofun_asuka（古墳・飛鳥）, nara_hei
                     <button type="button" onclick="App.openFamilyStatsModal('${p.id}', 'stats')"
                       class="w-full text-left p-3 rounded-xl bg-slate-900/85 border-2 transition flex items-center gap-3 ${isSel ? 'border-amber-400 bg-indigo-950/75 shadow-lg' : 'border-indigo-500/40 hover:border-indigo-300'}">
                       <span class="text-xl">${medal}</span>
-                      <div class="w-11 h-11 rounded-xl overflow-hidden border border-indigo-300 shrink-0">${Sprites[p.sprite]()}</div>
+                      <div class="w-11 h-11 rounded-xl overflow-hidden border-2 ${rank.ring} shrink-0">${Sprites[p.sprite]()}</div>
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
                           <span class="font-pixel text-base text-white">${esc(p.name)}</span>
+                          <span class="px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-400/70 font-pixel text-[11px] text-emerald-300">Lv.${lvInfo.level}</span>
                           <span class="text-xs font-bold ${rank.color}">${rank.icon} ${rank.name}</span>
                         </div>
                         <div class="text-xs text-slate-300 mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5">
